@@ -1,17 +1,20 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.routing import Route
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
+from app.mcp_server import MCPHTTPHandler, mcp_lifespan
 from app.models import Restaurant, Dish
 from app.routers.auth import router as auth_router
 from app.routers.commerce import router as commerce_router
 from app.services.errors import CommerceError
 
-app = FastAPI(title="Twiggy Genie", version="0.4.0")
+app = FastAPI(title="Twiggy Genie", version="0.5.0", lifespan=mcp_lifespan)
 app.include_router(auth_router)
 app.include_router(commerce_router)
+app.router.routes.append(Route("/mcp", endpoint=MCPHTTPHandler()))
 
 @app.exception_handler(CommerceError)
 async def commerce_error(request: Request, exc: CommerceError):

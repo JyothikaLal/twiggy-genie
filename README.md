@@ -1,4 +1,4 @@
-# Twiggy Genie — Phases 0–4
+# Twiggy Genie — Phases 0–5
 
 This is a development starter, **not a finished competition submission**. It includes the exact supplied catalogue and intents, initial SQLAlchemy model declarations, Alembic configuration, a validated PostgreSQL seed script, database checks and a Vite health-check frontend, and authenticated account/profile APIs.
 
@@ -47,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication, user profiles, catalogue discovery, carts, order lifecycle and secure checkout are implemented through Phase 4. Authenticated MCP, Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout and authenticated MCP are implemented through Phase 5. Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -235,3 +235,115 @@ The checkout integration tests cover missing, forged, wrong-purpose,
 wrong-user, expired, used and stale IDs; changed price/profile/availability;
 two-step reviews; one-order concurrency; the seven catalogue allergens,
 all four diets and all eight injected restaurant descriptions.
+
+## Phase 5 — Authenticated MCP server
+
+The official MCP Python SDK v1 is integrated into the existing FastAPI app.
+Start Uvicorn as usual, then connect to `http://127.0.0.1:8000/mcp`
+(Streamable HTTP, stateless mode with JSON responses; this is not SSE-only).
+Every HTTP request requires a valid per-user Authorization bearer token,
+including initialize and tools/list. The existing evaluation-token endpoint
+is the required test-token issuer. No new database migration is needed.
+
+### Obtain a test token
+
+```bash
+TOKEN=$(curl --fail-with-body -sS -X POST http://127.0.0.1:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+```
+
+Use `Authorization: Bearer $TOKEN` on each MCP request. Signup/login tokens
+work too. Never publish or commit credentials. This is a fixed bearer-token
+integration, not an OAuth authorization server; clients must support custom
+HTTP headers or bearer credentials.
+
+### Tools
+
+Each tool advertises the JSON Schema of its Pydantic input and output models.
+Results include MCP structuredContent and compatible JSON TextContent.
+Business errors are returned with isError=true and a JSON text object
+`{"error":{"code":"...","message":"..."}}`. Authentication failures are HTTP 401.
+All amounts are INR; IDs are the original dataset IDs.
+
+| Tool | Input example | Result |
+|---|---|---|
+| search_restaurants | `{"diet":"veg","max_total":300,"max_eta_minutes":30,"min_spice_level":4}` | Matching open restaurants and dishes |
+| get_menu | `{"restaurant_id":"R085","eligible_only":true}` | Menu with eligibility |
+| add_to_cart | `{"dish_id":"D2114","quantity":1,"constraints":{"max_total":300,"max_eta_minutes":30}}` | Updated cart |
+| view_cart | `{}` | Current user cart |
+| preview_order | `{}` | Confirmable preview or spending review challenge |
+| place_order | `{"confirmation_id":"<issued ID>"}` | Placed simulated order |
+| track_order | `{"order_id":"<issued order ID>"}` | Current order status |
+| cancel_order | `{"order_id":"<issued order ID>"}` | Cancelled order, before preparation only |
+
+Use add_to_cart with operation=set/remove/replace/clear/restrict for edits
+(see Phase 3). Explicit discovery budget/ETA/diet/allergen restrictions must
+be passed to add_to_cart constraints or restrict to persist them in the draft.
+A saved profile always applies. An explicit total cap cannot be waived.
+If preview_order returns ADDITIONAL_APPROVAL_REQUIRED, ask the actual user
+for spending approval, then call preview_order with the returned review_id and
+acknowledge_review=true. Present the new final preview and wait for separate
+human confirmation before place_order. Do not use a review_id as a confirmation_id.
+
+### Actual client verification
+
+With Uvicorn running, from a second terminal:
+
+```bash
+python -m scripts.mcp_smoke
+# Explicitly approves one simulated order on a fresh evaluation account:
+python -m scripts.mcp_smoke --place-test-order
+```
+
+The smoke script negotiates Streamable HTTP using the official MCP ClientSession,
+lists all eight typed tools, verifies an allergen trap and invalid confirmation,
+previews, and optionally places, tracks and cancels a simulated order.
+Cancellation is time-dependent. Each run creates a fresh evaluation user.
+
+To verify in MCP Inspector (Node.js required), with TOKEN from above:
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli http://127.0.0.1:8000/mcp \
+  --transport http --method tools/list --header "Authorization: Bearer $TOKEN"
+```
+
+For interactive UI run `npx -y @modelcontextprotocol/inspector`, select
+Streamable HTTP, use the above URL, and configure Authorization with the
+Bearer token in its HTTP headers/authentication settings. Connect and list
+tools. Follow the URL printed by Inspector; keep its proxy authentication
+enabled. Do not expose Inspector to the Internet.
+Official Inspector: https://github.com/modelcontextprotocol/inspector
+
+### Remote configuration
+
+Expose the same `/mcp` URL over HTTPS in deployment. Set
+MCP_ALLOWED_HOSTS to the exact public hostname, with no scheme or path
+(comma-separated for multiple hosts). Loopback/localhost are already allowed;
+RENDER_EXTERNAL_HOSTNAME is automatically included. If a trusted browser
+origin is required, add it to MCP_ALLOWED_ORIGINS (scheme and optional port).
+Do not disable DNS rebinding protections or expose bearer tokens over public
+unencrypted HTTP. The supported client path is native HTTP or Inspector proxy;
+direct cross-origin browser MCP calls would also require a deliberate CORS
+configuration (not included). OAuth-only assistant integrations require
+additional authorization-server work. No Web UI or LLM implementation is
+included in this phase.
+
+### Tests
+
+```bash
+alembic check
+python -m unittest tests.test_mcp_contracts -v
+pytest -q
+```
+
+Phase 5 verification: 87 tests passed, 68 subtests passed against an isolated
+seeded PostgreSQL 16.2 database using MCP SDK 1.29.0; official ClientSession
+negotiated protocol 2025-11-25 and passed the real HTTP smoke including
+placement, tracking, cancellation and replay protection. The 12 MCP integration tests also passed with SDK 1.20.0. These are engineering
+tests, not the M6 natural-language intent evaluation scores.
+
+The shared typed dispatcher in app/tool_dispatch.py will be reused by Genie
+and evals, with user identity resolved by server-side authentication. MCP
+tool arguments cannot include a user ID, arbitrary price, or profile changes.
