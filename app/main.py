@@ -1,3 +1,5 @@
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -12,7 +14,7 @@ from app.routers.chat import router as chat_router
 from app.routers.commerce import router as commerce_router
 from app.services.errors import CommerceError
 
-app = FastAPI(title="Twiggy Genie", version="0.6.0", lifespan=mcp_lifespan)
+app = FastAPI(title="Twiggy Genie", version="0.7.0", lifespan=mcp_lifespan)
 app.include_router(auth_router)
 app.include_router(commerce_router)
 app.include_router(chat_router)
@@ -45,3 +47,10 @@ def catalogue_health():
     except SQLAlchemyError:
         raise HTTPException(503, "Database or schema unavailable") from None
     return {"status": "ok", "restaurants": restaurants, "dishes": dishes, "open_restaurants": online}
+
+
+# Build frontend first for a same-origin production deployment. All API and
+# MCP routes above take precedence; no files outside frontend/dist are served.
+web_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if (web_dist / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=web_dist, html=True), name="genie-web")

@@ -1,6 +1,6 @@
-# Twiggy Genie — Phases 0–6
+# Twiggy Genie — Phases 0–7
 
-This is a development starter, **not a finished competition submission**. It includes the exact supplied catalogue and intents, initial SQLAlchemy model declarations, Alembic configuration, a validated PostgreSQL seed script, database checks and a Vite health-check frontend, and authenticated account/profile APIs.
+Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. This Phase 7 build is still a development submission: formal evaluations and public deployment remain to be completed.
 
 ## Start locally (Linux, from the project root)
 
@@ -47,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP and Genie agent backend are implemented through Phase 6. Full React UI, natural-language evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP, Genie agent and responsive React UI are implemented through Phase 7. Formal natural-language evaluations and public deployment are upcoming phases.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -465,3 +465,115 @@ Groq invocation was made without a configured API key. Natural-language scoring
 using at least 25 dataset intents is a separate Phase 8 requirement. The
 exploratory rules-only pass over all 40 prompts exposed unavailable exact dishes
 in some cities; the agent must ask before substituting rather than invent items.
+
+## Phase 7 — Genie web application
+
+The React/TypeScript workspace uses the same authenticated chat and commerce
+APIs described above. All orders are simulated. Sign up with an email and
+password, or click **Try a fresh demo account** to create an isolated evaluation
+profile (Bengaluru, vegetarian, excludes peanut, ₹500 budget).
+
+### Development
+
+From the repository root, use two terminals:
+
+```bash
+source .venv/bin/activate
+docker compose up -d --wait
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Open http://localhost:5173. Vite's same-origin /api proxy forwards authenticated
+requests and streaming events to localhost:8000. No CORS changes or frontend
+API secrets are required. If the production build exists **before Uvicorn
+starts**, FastAPI also serves it at http://127.0.0.1:8000/; the API, docs,
+health and MCP routes are registered before the static mount. Restart Uvicorn
+after making the first production build. A deployment can build frontend/dist
+and serve it from the same backend hostname.
+
+### Features and safety
+
+- Signup/login/logout, editable address, city, diet, allergies, budget and
+  optional exact coordinates. Bearer token in per-tab sessionStorage; logout
+  attempts server revocation and clears browser state. Use HTTPS on deployment.
+- Conversation creation, selection and persisted user/assistant history. Live
+  tool calls, results, notices, and verified answer chunks using fetch POST SSE
+  with a streaming UTF-8 decoder. Tool traces during a turn are client-visible;
+  history restores messages and result metrics, not all prior raw trace rows.
+- Live cart, line prices, restrictions, eligible item flags, quantity controls
+  for a single-item cart, exact-ID removal and clear cart. All edits and
+  confirmation actions are explicit chat messages through the backend agent.
+- A spending approval and final confirmation are rendered separately. Buttons
+  are enabled only after a finished turn with a matching unexpired preview
+  and matching cart/profile versions. The client sends a separate user "yes";
+  it never receives or synthesizes the private confirmation ID. Backend
+  version/expiry checks remain authoritative.
+- Order activity with server-simulator statuses and remaining ETA, refreshed
+  by polling every four seconds while the tab is visible. This is not a server
+  push tracking channel. Failed or interrupted chat requests are not silently
+  replayed; users can review the server cart and order list before retrying.
+- Responsive navigation for phones. All catalogue text is rendered as text,
+  not interpreted as HTML. Provider modes distinguish Groq, local fallback and
+  deterministic ordering.
+
+### Verification
+
+```bash
+cd frontend
+npm test
+npm run build
+cd ..
+alembic check
+pytest -q
+python -m scripts.genie_smoke
+```
+
+Optional real-browser smoke test (creates isolated simulated accounts/orders):
+install Playwright separately, install Chromium and run with a live backend
+serving the built frontend (or use --base-url http://localhost:5173):
+
+```bash
+pip install playwright
+python -m playwright install chromium
+python -m scripts.web_smoke
+```
+
+The script accepts --chromium /path/to/chromium if an installed browser is
+preferred. For repeatable local browser testing, start backend with
+GENIE_MODE=rules. The frontend integration does not require Groq to be online.
+
+### Groq provider diagnostic
+
+If the chat trace reports groq_fallback despite a configured API key:
+
+```bash
+python -m scripts.groq_check
+```
+
+This makes one small synthetic provider request, without sending personal data
+or executing any tool. It prints the provider result or safe exception class,
+HTTP status and error code, never the API key or raw error body. Confirm
+model availability and account quota in Groq Console. If a model is retired,
+set GROQ_MODEL to an available tool-calling model and restart the backend.
+Do not publish secrets. The live provider may incur a small usage charge.
+
+### Manual walkthrough
+
+1. Try a fresh demo account and send: order something spicy under 300 that
+   arrives in 30 minutes, no peanuts, I am vegetarian.
+2. Inspect tool activity, cart and delivery address. Confirm only after review.
+3. Observe order activity progressing to DELIVERED. Orders may complete in
+   seconds because the existing simulator intentionally accelerates time.
+4. In a new chat with an empty cart, request order D2114, then make it two.
+   If necessary approve spending over saved budget, then separately confirm.
+5. Request eight portions, check the above-₹2,000 approval, decline if desired.
+6. Verify profile editing, refresh, conversation selection and logout.

@@ -1,6 +1,6 @@
 # Architecture
 
-## Implemented through Phase 6
+## Implemented through Phase 7
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,8 @@ flowchart LR
     Dispatcher --> Commerce
     Agent --> DB[(PostgreSQL)]
     Commerce --> DB
-    UI[Future React UI] -.-> Chat
+    UI[React / Vite Genie workspace] --> Chat
+    UI --> REST
 ```
 
 Phase 5 MCP route is unchanged. REST and MCP share authoritative commerce
@@ -75,9 +76,24 @@ previews expire effectively upon restart.
   contract; bearer auth alone cannot prove a human spoke. OAuth-only integrations,
   public HTTPS deployment and abuse prevention remain future work.
 
+## React web application
+
+The Vite dev/preview proxy forwards same-origin /api requests. In production
+FastAPI optionally serves frontend/dist after all API/MCP routes, enabling one
+HTTPS origin. The frontend stores only the bearer token in sessionStorage and
+a per-user last chat identifier, not passwords, payment details or checkout
+tokens. It validates the restored profile, uses owner-scoped REST endpoints
+for cart/orders, and streams chat turns with fetch POST and an incremental
+UTF-8/SSE parser. User actions and visible tools use the same agent backend;
+the browser cannot create checkout authorization or submit model output as
+user confirmation. Only an explicit separate approval message can trigger
+placement, and the backend independently validates the token. The UI guards
+stale cart/profile versions and expired previews and never automatically
+retries a potentially committed turn. Order status is polled every four seconds
+while visible (not an SSE push channel).
+
 ## Upcoming
 
-Connect React/Vite to authenticated chat and SSE endpoints, cart preview and
-order tracking. Run at least 25 provided intent evaluations with real, honestly
+Run at least 25 provided intent evaluations with real, honestly
 reported task success, violations, calls, latency and available provider cost.
 Deploy with a stable encryption key, secrets, TLS and explicit MCP host allowlist.
