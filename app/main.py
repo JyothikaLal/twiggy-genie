@@ -8,12 +8,14 @@ from app.db import SessionLocal
 from app.mcp_server import MCPHTTPHandler, mcp_lifespan
 from app.models import Restaurant, Dish
 from app.routers.auth import router as auth_router
+from app.routers.chat import router as chat_router
 from app.routers.commerce import router as commerce_router
 from app.services.errors import CommerceError
 
-app = FastAPI(title="Twiggy Genie", version="0.5.0", lifespan=mcp_lifespan)
+app = FastAPI(title="Twiggy Genie", version="0.6.0", lifespan=mcp_lifespan)
 app.include_router(auth_router)
 app.include_router(commerce_router)
+app.include_router(chat_router)
 app.router.routes.append(Route("/mcp", endpoint=MCPHTTPHandler()))
 
 @app.exception_handler(CommerceError)

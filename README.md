@@ -1,4 +1,4 @@
-# Twiggy Genie — Phases 0–5
+# Twiggy Genie — Phases 0–6
 
 This is a development starter, **not a finished competition submission**. It includes the exact supplied catalogue and intents, initial SQLAlchemy model declarations, Alembic configuration, a validated PostgreSQL seed script, database checks and a Vite health-check frontend, and authenticated account/profile APIs.
 
@@ -47,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout and authenticated MCP are implemented through Phase 5. Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP and Genie agent backend are implemented through Phase 6. Full React UI, natural-language evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -347,3 +347,121 @@ tests, not the M6 natural-language intent evaluation scores.
 The shared typed dispatcher in app/tool_dispatch.py will be reused by Genie
 and evals, with user identity resolved by server-side authentication. MCP
 tool arguments cannot include a user ID, arbitrary price, or profile changes.
+
+## Phase 6 — Genie natural-language agent
+
+The authenticated Genie API uses app/tool_contracts.py and app/tool_dispatch.py,
+the same typed commerce tools used by MCP. It persists conversations in the
+existing chat_sessions, chat_messages and tool_call_logs tables. No new migration.
+
+### Configuration
+
+```bash
+pip install -r requirements.txt
+```
+
+Groq SDK is already listed; Phase 6 declares cryptography directly to encrypt
+private pending checkout tokens in the chat session state (the confirmation table
+continues to store only SHA-256 hashes). In .env, set GROQ_API_KEY to an actual
+Groq key and GROQ_MODEL to a tool-capable model available to your account
+(the previous default is llama-3.3-70b-versatile). GENIE_MODE=auto uses the
+provider when a key is configured, with a local rule-based fallback on errors
+or no candidate. GENIE_MODE=rules deliberately disables external calls.
+Do not commit .env. A missing API key does not block the engineering tests.
+
+Generate a stable Fernet key in .env, without printing it:
+
+```bash
+python - <<'PYKEY'
+from dotenv import dotenv_values,set_key
+from cryptography.fernet import Fernet
+if not dotenv_values(".env").get("GENIE_STATE_KEY"):
+    set_key(".env","GENIE_STATE_KEY",Fernet.generate_key().decode())
+print("Genie state key configured.")
+PYKEY
+```
+
+A stable key is required for cross-worker / restart-safe pending approvals.
+Without it, Genie uses a process-local key; restart invalidates pending approvals
+and a fresh preview is required. No API key or pending checkout token is
+returned or sent as a model tool argument. The model sees the required food
+profile and conversation text, not the raw authenticated credential.
+
+The Groq model can choose permitted discovery and draft-edit tools. The server
+controls preview issuance, additional spending approval, placement, track and
+cancel. A separate human utterance such as "yes" is required for each pending
+review or final preview. Mixed requests like "yes but no peanuts" are not
+approval. Edits invalidate pending chat state; the commerce layer also checks
+cart/profile versions and expiry. Explicit total/ETA limits and dietary
+restrictions are validated independently of the model, and conversational
+allergies/diet carry over when a draft is cleared. The fallback covers common
+dataset-style natural-language requests; it is not a general-purpose language
+model. Synthetic catalogue labels cannot establish real-world cross-contact safety.
+Unknown ingredients/allergens may require clarification instead of ordering.
+
+### Chat API
+
+All routes use the same bearer auth; get a test token as documented in Phase 5.
+
+| Method | Endpoint | Result |
+|---|---|---|
+| POST | /api/chat/sessions | New owned conversation, session_id |
+| GET | /api/chat/sessions | Up to 50 owned sessions |
+| GET | /api/chat/sessions/{session_id} | Up to 100 recent user/assistant messages, safe pending summary |
+| POST | /api/chat/sessions/{session_id}/messages | Non-stream JSON turn, same orchestration |
+| POST | /api/chat/sessions/{session_id}/stream | SSE events for the same turn |
+
+Message body: `{"message":"order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"}`.
+Do not send user_id, model-generated confirmation IDs, assistant messages or
+approval flags in this body. Use "yes" as a separate actual user message after
+receiving a preview. Chat rows use a short locked claim to serialize turns;
+a crashed claim is recoverable after 10 minutes. Other sessions cannot approve
+this chat's pending state. Commerce safety remains authoritative across chats.
+
+Streaming event types: meta, tool_call, tool_result, cart, preview, order,
+notice, delta, done, error. Each event is named and includes JSON data with a
+type field. done.result contains text, status, cart, preview, order, pending
+and metrics. Preview event contains the full safe cart and delivery information,
+but no raw checkout or spending review IDs. Tool traces are redacted.
+Tool calls/results are streamed live; verified final text is streamed in
+chunks after rendering, rather than exposing raw provider tokens. The frontend
+can consume this through fetch POST and a text/event-stream parser.
+
+Statuses include CLARIFICATION_REQUIRED, SUGGESTIONS, NO_MATCH, BLOCKED,
+CONFIRMATION_REQUIRED, ADDITIONAL_APPROVAL_REQUIRED, ORDER_PLACED, ORDER_TRACKED,
+ORDER_CANCELLED, CART_UPDATED, CART_VIEW, DECLINED and ERROR.
+Metrics include mode (rules/groq/groq_fallback), actual tool calls, provider
+calls, prompt/completion tokens, latency_ms and cost_usd. Configure current
+actual provider prices via GENIE_INPUT_USD_PER_MTOK and GENIE_OUTPUT_USD_PER_MTOK
+for cost estimates. Rule-only turns cost zero provider dollars; failed or
+unpriced provider calls return null, not a fabricated estimate.
+
+### Verify
+
+```bash
+alembic check
+python -m unittest tests.test_genie_policy -v
+pytest -q
+```
+
+Restart Uvicorn, then in a second terminal:
+
+```bash
+python -m scripts.genie_smoke
+python -m scripts.genie_smoke --place-test-order
+```
+
+The smoke client consumes real SSE over HTTP. It creates fresh evaluation users,
+requests a spicy vegetarian meal within budget/ETA, verifies that nothing is
+placed before confirmation, and checks a multi-turn quantity change and a
+₹2,176 spending review. --place-test-order explicitly approves a simulated
+order on the fresh evaluation account. Mode/LLM-call counts are printed so
+you know whether the model or fallback processed a turn.
+
+Phase 6 engineering verification: full regression suite on seeded PostgreSQL,
+live SSE smoke in rules mode, mocked model-planning calls (including prohibited
+placement), and the actual Groq SDK adapter against mocked HTTP. No paid live
+Groq invocation was made without a configured API key. Natural-language scoring
+using at least 25 dataset intents is a separate Phase 8 requirement. The
+exploratory rules-only pass over all 40 prompts exposed unavailable exact dishes
+in some cities; the agent must ask before substituting rather than invent items.
