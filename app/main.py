@@ -6,9 +6,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.models import Restaurant, Dish
 from app.routers.auth import router as auth_router
+from app.routers.commerce import router as commerce_router
+from app.services.errors import CommerceError
 
-app = FastAPI(title="Twiggy Genie", version="0.2.0")
+app = FastAPI(title="Twiggy Genie", version="0.3.0")
 app.include_router(auth_router)
+app.include_router(commerce_router)
+
+@app.exception_handler(CommerceError)
+async def commerce_error(request: Request, exc: CommerceError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.as_dict()},
+                        headers={"Cache-Control": "no-store"})
 
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, exc: RequestValidationError):

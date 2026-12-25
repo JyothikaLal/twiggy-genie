@@ -1,4 +1,4 @@
-# Twiggy Genie — Phases 0–2
+# Twiggy Genie — Phases 0–3
 
 This is a development starter, **not a finished competition submission**. It includes the exact supplied catalogue and intents, initial SQLAlchemy model declarations, Alembic configuration, a validated PostgreSQL seed script, database checks and a Vite health-check frontend, and authenticated account/profile APIs.
 
@@ -17,10 +17,9 @@ python -m app.dataset
 python -m unittest tests.test_dataset -v
 ```
 
-Create the initial migration **once**, against an empty dedicated database. Review and commit the generated migration before adding new features.
+Apply the committed migration to your dedicated database. Do not regenerate the initial migration.
 
 ```bash
-alembic revision --autogenerate -m "initial schema"
 alembic upgrade head
 alembic check
 python -m app.seed_data
@@ -48,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication and user profiles are implemented in Phase 2. Commerce, checkout guardrails, authenticated MCP, Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
+Authentication, user profiles, catalogue discovery, carts and order lifecycle services are implemented through Phase 3. Confirmation issuance, authenticated MCP, Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -96,3 +95,89 @@ python -m unittest tests.test_auth_schemas -v
 pytest -q
 ```
 Run integration tests against the dedicated local development database only.
+
+## Phase 3 — Commerce API
+
+All commerce routes need the bearer token from signup/login or /api/eval/token.
+Catalogue and cart handlers are shared services that will be reused by MCP/Genie.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | /api/restaurants | Filtered restaurant discovery (query params) |
+| POST | /api/restaurants/search | Same discovery with JSON filters |
+| GET | /api/restaurants/{restaurant_id}/menu | Menu with explicit eligibility indicators |
+| GET | /api/cart | Current validated draft |
+| POST | /api/cart/items | Add, set, remove, replace, restrict or clear the cart |
+| DELETE | /api/cart | Start a fresh draft |
+| POST | /api/cart/preview | Validate and preview the complete draft (no token yet) |
+| GET | /api/orders | User-owned order history |
+| GET | /api/orders/{order_id} | Track order |
+| POST | /api/orders/{order_id}/cancel | Cancel before preparation |
+
+Search supports query (restaurant/cuisine/dish), restaurant_name, dish_query,
+restaurant_id, cuisine, diet, veg_type, exclude_allergens, max_price,
+max_total (price multiplied by quantity), quantity, min_rating (restaurant),
+min_spice_level, max_spice_level, max_eta_minutes, sort_by, limit, offset,
+and dishes_per_restaurant. Search returns only open same-city restaurants
+with eligible dishes. Every dish condition is checked on the same dish.
+Menus return all matching menu entries with eligibility flags by default;
+eligible_only=true hides ineligible dishes. Raw restaurant descriptions are
+never exposed. The dataset's static is_open flag is authoritative; open_hours
+is descriptive metadata, not a live opening-hours scheduler.
+
+All prices are rupees and fetched from the catalogue. There are no invented
+fees. ETA = prep_minutes + ceil(Haversine km * ROAD_DISTANCE_FACTOR /
+TRAVEL_SPEED_KMH * 60). The cart ETA uses the maximum dish preparation
+time plus the shared travel time (one restaurant per draft). The ETA is an
+approximation, not a guaranteed real-world delivery time.
+
+Cart examples:
+
+```json
+{"dish_id":"D2114","quantity":1,"operation":"add","constraints":{"max_total":300,"max_eta_minutes":30,"exclude_allergens":["peanut"]}}
+```
+```json
+{"dish_id":"D2114","quantity":2,"operation":"set"}
+```
+```json
+{"dish_id":"D2101","replace_dish_id":"D2114","operation":"replace"}
+```
+```json
+{"dish_id":"D2101","operation":"remove"}
+```
+
+Use restrict to persist newly stated constraints even when the current draft
+must be repaired: {"operation":"restrict","constraints":{"exclude_allergens":["dairy"]}}.
+Diet, allergy exclusions, explicit total budget and ETA in draft constraints
+can only become stricter, never looser. A separate clear operation starts a
+fresh draft (saved profile restrictions always remain in force). An agent
+must preserve current conversational safety restrictions when starting a new
+draft. Every mutation is checked against the complete proposed cart before
+persistence; removing/reducing items and tightening restrictions remain possible
+to repair a draft after a profile change. A saved profile budget is a review
+threshold; an explicit max_total is a hard cap. Cart output flags both above-
+budget and above-Rs. 2000 acknowledgement requirements. No draft is an order.
+
+Orders use immutable dish/price/dietary snapshots. The time-driven status
+simulator advances through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY,
+DELIVERED. ORDER_SIM_SECONDS_PER_MINUTE defaults to one real second per
+simulated minute, with a 20-second minimum total simulation duration. Cancel
+only while PLACED/ACCEPTED; CANCELLED is terminal.
+
+Phase 3 deliberately does NOT expose order placement or issue confirmation IDs.
+The internal order-placement service refuses missing/expired/reused/wrong-user
+ORDER confirmations, checks cart/profile versions and content fingerprints,
+and requires an already-consumed matching REVIEW for above-budget/large orders.
+Phase 4 implements the trusted confirmation and review issuance protocol,
+then exposes checkout. Locks always follow user -> cart -> confirmation and
+mutations/consumption/order persistence occur in one database transaction.
+The HTTP or future MCP adapter is responsible for commit or rollback.
+
+Verify:
+```bash
+alembic check
+python -m unittest tests.test_commerce_unit -v
+pytest -q
+```
+These integration tests use fresh evaluation accounts and clean up their own
+orders/users. Execute only against a dedicated local database.
