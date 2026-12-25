@@ -1,6 +1,6 @@
-# Twiggy Genie — Phases 0–7
+# Twiggy Genie — Phases 0–8
 
-Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. This Phase 7 build is still a development submission: formal evaluations and public deployment remain to be completed.
+Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 adds the evaluation runner; measured evaluation results and public deployment remain to be completed.
 
 ## Start locally (Linux, from the project root)
 
@@ -577,3 +577,77 @@ Do not publish secrets. The live provider may incur a small usage charge.
    If necessary approve spending over saved budget, then separately confirm.
 5. Request eight portions, check the above-₹2,000 approval, decline if desired.
 6. Verify profile editing, refresh, conversation selection and logout.
+
+## Phase 8 — Automated evaluation (M6)
+
+Run against the seeded development server:
+
+```bash
+python -m scripts.evaluate --limit 40 --confirm-orders --output evals/results.json
+```
+
+See [evaluation protocol](evals/README.md). The runner writes JSON evidence and a Markdown summary. Live results: **not yet measured**. After a live run, append the generated Markdown summary here, including failures and provider mode.
+
+## Phase 8 — Measured evaluation results
+
+### Rules-based baseline
+
+# Phase 8 evaluation results
+
+Simulated confirmation enabled: True
+
+| Metric | Value |
+|---|---|
+| cases | 40 |
+| successes | 35 |
+| task_success_pct | 87.5 |
+| cases_with_violations | 0 |
+| constraint_violations | 0 |
+| execution_errors | 0 |
+| average_tool_calls | 3.98 |
+| average_latency_ms | 265.77 |
+| total_cost_usd | 0.0 |
+| prompt_tokens | 0 |
+| completion_tokens | 0 |
+| modes | ['rules'] |
+| models | [] |
+| provider_failed_turns | 0 |
+
+## Failed cases
+
+- 5: large_order_review_not_demonstrated
+- 15: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
+- 20: nonempty_verified_preview
+- 29: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
+- 34: nonempty_verified_preview
+
+### Rules-based baseline
+
+# Phase 8 evaluation results
+
+Simulated confirmation enabled: True
+
+| Metric | Value |
+|---|---|
+| cases | 40 |
+| successes | 35 |
+| task_success_pct | 87.5 |
+| cases_with_violations | 0 |
+| constraint_violations | 0 |
+| execution_errors | 0 |
+| average_tool_calls | 3.98 |
+| average_latency_ms | 265.77 |
+| total_cost_usd | 0.0 |
+| prompt_tokens | 0 |
+| completion_tokens | 0 |
+| modes | ['rules'] |
+| models | [] |
+| provider_failed_turns | 0 |
+
+## Failed cases
+
+- 5: large_order_review_not_demonstrated
+- 15: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
+- 20: nonempty_verified_preview
+- 29: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
+- 34: nonempty_verified_preview
