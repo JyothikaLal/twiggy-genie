@@ -23,12 +23,18 @@ def read_quantities(db: Session,cart: Cart) -> dict[str,int]:
                            .where(CartItem.cart_id==cart.id)).all())
 
 def build_cart_view(db: Session,user: User,cart: Cart,quantities: dict[str,int] | None=None,
-                    constraints: CartConstraints | None=None) -> CartView:
+                    constraints: CartConstraints | None=None, *, lock_catalogue: bool=False) -> CartView:
     if quantities is None: quantities=read_quantities(db,cart)
     if constraints is None: constraints=CartConstraints.model_validate(cart.constraints or {})
     effective=effective_constraints(user,constraints)
-    rows=db.execute(select(Dish,Restaurant).join(Restaurant,Restaurant.id==Dish.restaurant_id)
-                    .where(Dish.id.in_(list(quantities))).order_by(Dish.id)).all() if quantities else []
+    rows=[]
+    if quantities:
+        statement=select(Dish,Restaurant).join(Restaurant,Restaurant.id==Dish.restaurant_id).where(
+            Dish.id.in_(list(quantities))).order_by(Dish.id)
+        if lock_catalogue:
+            # PostgreSQL FOR SHARE prevents catalogue price/availability changes before checkout commits.
+            statement=statement.with_for_update(read=True,of=(Dish,Restaurant))
+        rows=db.execute(statement.execution_options(populate_existing=True)).all()
     missing=set(quantities)-{dish.id for dish,_ in rows}
     if missing:
         raise CommerceError("DISH_NOT_FOUND","Dish not found",404,dish_ids=sorted(missing))
@@ -125,14 +131,14 @@ def mutate_cart(db: Session,user_id: str,request: CartMutation) -> CartView:
     return proposed.model_copy(update={"version":cart.version})
 
 def validate_checkout(db: Session,user: User,cart: Cart) -> CartView:
-    snapshot=build_cart_view(db,user,cart)
+    snapshot=build_cart_view(db,user,cart,lock_catalogue=True)
     if not snapshot.items:
         raise CommerceError("EMPTY_CART","Add an eligible dish to your cart first",409)
     _require_valid_candidate(snapshot)
     return snapshot
 
 def preview_cart(db: Session,user_id: str) -> CartView:
-    """Phase 3 read-only checkout preview. No order-usable token is issued here."""
+    """Read-only cart preview. Use preview_order for checkout confirmation issuance."""
     user=lock_user(db,user_id)
     cart=lock_cart(db,user.id)
     return validate_checkout(db,user,cart)

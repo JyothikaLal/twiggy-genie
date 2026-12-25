@@ -1,15 +1,17 @@
 """Authenticated REST surface over shared commerce services."""
 from typing import Annotated
-from fastapi import APIRouter,Depends,Query
+from fastapi import APIRouter,Depends,Query,Response
 from sqlalchemy.orm import Session
 from app.auth import get_current_user
+from app.checkout_schemas import CheckoutPreview,PlaceOrderRequest,PreviewOrderRequest
 from app.commerce_schemas import (CartMutation,CartView,MenuFilters,MenuResult,OrderView,
     OrdersPage,RestaurantId,SearchFilters,SearchResult)
 from app.db import get_db
 from app.models import User
 from app.services.catalogue import get_menu,search_restaurants
 from app.services.cart import mutate_cart,preview_cart,read_cart
-from app.services.orders import cancel_order,list_orders,track_order
+from app.services.orders import cancel_order,list_orders,track_order,place_confirmed_order
+from app.services.confirmation import preview_order
 
 router=APIRouter(prefix="/api")
 
@@ -50,8 +52,24 @@ def clear_cart(user: User=Depends(get_current_user),db: Session=Depends(get_db))
 def preview(user: User=Depends(get_current_user),db: Session=Depends(get_db)):
     snapshot=preview_cart(db,user.id)
     db.commit()
-    # No confirmation_id yet. Phase 4 implements the actual secure checkout.
+    # Read-only draft preview; formal checkout uses POST /api/orders/preview.
     return snapshot
+
+@router.post("/orders/preview",response_model=CheckoutPreview,response_model_exclude_none=True,tags=["checkout"])
+def checkout_preview(response: Response,body: PreviewOrderRequest | None=None,
+                     user: User=Depends(get_current_user),db: Session=Depends(get_db)):
+    preview=preview_order(db,user.id,body)
+    db.commit()
+    response.headers["Cache-Control"]="no-store"
+    return preview
+
+@router.post("/orders",response_model=OrderView,status_code=201,tags=["checkout"])
+def place_order(body: PlaceOrderRequest,response: Response,
+                user: User=Depends(get_current_user),db: Session=Depends(get_db)):
+    order=place_confirmed_order(db,user.id,body.confirmation_id)
+    db.commit()
+    response.headers["Cache-Control"]="no-store"
+    return order
 
 @router.get("/orders",response_model=OrdersPage,tags=["orders"])
 def orders(limit: Annotated[int,Query(ge=1,le=100)]=20,

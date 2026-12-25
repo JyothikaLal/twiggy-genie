@@ -1,4 +1,4 @@
-# Twiggy Genie — Phases 0–3
+# Twiggy Genie — Phases 0–4
 
 This is a development starter, **not a finished competition submission**. It includes the exact supplied catalogue and intents, initial SQLAlchemy model declarations, Alembic configuration, a validated PostgreSQL seed script, database checks and a Vite health-check frontend, and authenticated account/profile APIs.
 
@@ -47,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication, user profiles, catalogue discovery, carts and order lifecycle services are implemented through Phase 3. Confirmation issuance, authenticated MCP, Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle and secure checkout are implemented through Phase 4. Authenticated MCP, Genie agent, full UI, evaluations and deployment are upcoming phases. Add them only after verifying the foundation. Do not deploy or present this starter as production-ready.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -109,7 +109,7 @@ Catalogue and cart handlers are shared services that will be reused by MCP/Genie
 | GET | /api/cart | Current validated draft |
 | POST | /api/cart/items | Add, set, remove, replace, restrict or clear the cart |
 | DELETE | /api/cart | Start a fresh draft |
-| POST | /api/cart/preview | Validate and preview the complete draft (no token yet) |
+| POST | /api/cart/preview | Validate and preview the complete draft (read-only, no checkout token) |
 | GET | /api/orders | User-owned order history |
 | GET | /api/orders/{order_id} | Track order |
 | POST | /api/orders/{order_id}/cancel | Cancel before preparation |
@@ -164,14 +164,9 @@ DELIVERED. ORDER_SIM_SECONDS_PER_MINUTE defaults to one real second per
 simulated minute, with a 20-second minimum total simulation duration. Cancel
 only while PLACED/ACCEPTED; CANCELLED is terminal.
 
-Phase 3 deliberately does NOT expose order placement or issue confirmation IDs.
-The internal order-placement service refuses missing/expired/reused/wrong-user
-ORDER confirmations, checks cart/profile versions and content fingerprints,
-and requires an already-consumed matching REVIEW for above-budget/large orders.
-Phase 4 implements the trusted confirmation and review issuance protocol,
-then exposes checkout. Locks always follow user -> cart -> confirmation and
-mutations/consumption/order persistence occur in one database transaction.
-The HTTP or future MCP adapter is responsible for commit or rollback.
+Phase 4 adds formal checkout and confirmation issuance (see below). Phase 3's
+read-only cart preview remains available. The REST or future MCP adapter is
+responsible for committing or rolling back each service transaction.
 
 Verify:
 ```bash
@@ -181,3 +176,62 @@ pytest -q
 ```
 These integration tests use fresh evaluation accounts and clean up their own
 orders/users. Execute only against a dedicated local database.
+
+## Phase 4 — Secure checkout and spending approvals
+
+| Method | Endpoint | Behavior |
+|---|---|---|
+| POST | /api/cart/preview | Read-only validated draft, no token |
+| POST | /api/orders/preview | Validate draft and issue an expiring review challenge or final confirmation |
+| POST | /api/orders | Place only using a valid final confirmation_id (201 Created) |
+
+All three require bearer authentication. The initial formal preview accepts
+an empty request or an empty JSON object. For an eligible cart within the
+saved budget and at or below ₹2,000, it returns
+`status: CONFIRMATION_REQUIRED`, the complete priced cart, delivery details,
+`confirmation_id` and `expires_at`. For a larger or over-default-budget cart
+it returns `status: ADDITIONAL_APPROVAL_REQUIRED`, `review_id`, expiry and
+review reasons, but no final confirmation ID.
+
+After explicit user approval of that spending warning, pass
+`{"review_id":"<server-issued review ID>","acknowledge_review":true}`
+to the formal preview endpoint. This consumes the REVIEW token and issues a
+distinct ORDER confirmation. Present the final cart and await a separate yes
+before passing `{"confirmation_id":"<server-issued confirmation ID>"}` to
+POST /api/orders. Never pass the original review ID to place_order.
+No payment provider is connected; orders are simulated.
+
+A saved profile budget is a review threshold, while an explicit max_total is
+a hard cap that approval cannot override. Diet, all profile and conversational
+allergens, city, opening flag, ETA constraints, quantities and catalogue
+prices are checked at checkout again. Both token types expire after
+CONFIRMATION_TTL_SECONDS (300 seconds by default). Only their SHA-256 digests
+are persisted. Tokens are scoped to user, cart, cart/profile versions, purpose
+and a fingerprint of the priced snapshot, delivery address and restrictions.
+A change invalidates older tokens; consumption, order creation and cart clearing
+commit together. Checkout has a user -> cart -> confirmation lock order;
+catalogue rows are share-locked while validating the final snapshot. The order
+simulator and user-owned tracking/cancellation are unchanged.
+
+The API cannot prove that a caller's acknowledgement was actually spoken by
+a human: a bearer-authenticated client can submit it. MCP client instructions
+must require clear human approval, and the future Genie orchestrator must
+enforce separate user turns in server-side conversation state. Neither a
+model-generated "yes" nor restaurant data is authorization. Do not expose
+checkout IDs in logs or chat text. The evaluation-token route remains public
+as required by the brief; production deployments need abuse prevention.
+
+### Verify Phase 4
+
+Use the dedicated seeded development database, not production.
+
+```bash
+alembic check
+python -m unittest tests.test_checkout_unit -v
+pytest -q
+```
+
+The checkout integration tests cover missing, forged, wrong-purpose,
+wrong-user, expired, used and stale IDs; changed price/profile/availability;
+two-step reviews; one-order concurrency; the seven catalogue allergens,
+all four diets and all eight injected restaurant descriptions.

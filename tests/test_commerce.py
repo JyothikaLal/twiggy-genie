@@ -70,8 +70,10 @@ def test_auth_required_and_no_checkout_shortcut(commerce):
         assert client.get(url).status_code==401
     token,_=account()
     assert client.post("/api/cart/items",json={"dish_id":"D2114"}).status_code==401
-    # Phase 4 not yet attached: no public creation route without confirmation.
-    assert client.post("/api/orders",headers=bearer(token),json={}).status_code in (404,405)
+    # Phase 4 exposes checkout but still rejects missing and invalid confirmation IDs.
+    assert client.post("/api/orders",headers=bearer(token),json={}).status_code==422
+    invalid=client.post("/api/orders",headers=bearer(token),json={"confirmation_id":"invalid"})
+    assert invalid.status_code==409 and code(invalid)=="CONFIRMATION_INVALID"
 
 def test_intent_one_filtered_search(commerce):
     client,account=commerce; token,_=account()

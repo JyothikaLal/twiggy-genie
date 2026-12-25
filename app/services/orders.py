@@ -2,10 +2,11 @@
 from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.auth import TOKEN_PATTERN,hash_token,lock_user,utc_now
+from app.auth import lock_user,utc_now
 from app.commerce_schemas import OrderLine,OrdersPage,OrderView
-from app.models import Order,OrderConfirmation,OrderItem,Restaurant
-from app.services.cart import cart_fingerprint,empty_locked_cart,lock_cart,validate_checkout
+from app.models import Order,OrderItem,Restaurant
+from app.services.cart import empty_locked_cart,lock_cart,validate_checkout
+from app.services.confirmation import has_consumed_review,lock_confirmation,verify_snapshot,validate_token_state
 from app.services.errors import CommerceError
 from app.services.order_status import CANCELLABLE,remaining_eta,simulated_status
 
@@ -33,43 +34,19 @@ def _load_lines(db: Session,order_id: str):
     return db.scalars(select(OrderItem).where(OrderItem.order_id==order_id).order_by(OrderItem.dish_id)).all()
 
 def place_confirmed_order(db: Session,user_id: str,confirmation_id: str) -> OrderView:
-    """Internal only in Phase 3. Phase 4 provides trusted confirmation issuance and HTTP checkout.
+    """Create the order only from a valid server-issued ORDER token.
 
-    Never creates an order without a valid, owner-bound ORDER confirmation. Lock,
-    revalidate, consume, create snapshots and clear cart all in one transaction.
+    Revalidate and consume atomically with order/item creation and cart clearing.
     """
-    if not isinstance(confirmation_id,str) or not TOKEN_PATTERN.fullmatch(confirmation_id):
-        raise CommerceError("CONFIRMATION_INVALID","A valid checkout confirmation is required",409)
     user=lock_user(db,user_id)
     cart=lock_cart(db,user.id)
-    confirmation=db.scalar(select(OrderConfirmation).where(
-        OrderConfirmation.token_hash==hash_token(confirmation_id),
-        OrderConfirmation.user_id==user.id,
-        OrderConfirmation.cart_id==cart.id,
-        OrderConfirmation.purpose=="ORDER",
-    ).with_for_update().execution_options(populate_existing=True))
-    if confirmation is None:
-        raise CommerceError("CONFIRMATION_INVALID","A valid checkout confirmation is required",409)
-    now=utc_now()
-    if confirmation.consumed_at is not None:
-        raise CommerceError("CONFIRMATION_ALREADY_USED","Confirmation has already been used",409)
-    if confirmation.expires_at<=now:
-        raise CommerceError("CONFIRMATION_EXPIRED","Confirmation has expired",409)
-    if confirmation.cart_version!=cart.version or confirmation.profile_version!=user.profile_version:
-        raise CommerceError("CART_CHANGED","Cart or profile changed; preview again",409)
+    confirmation=lock_confirmation(db,user,cart,confirmation_id,"ORDER")
     snapshot=validate_checkout(db,user,cart)
-    fingerprint=cart_fingerprint(user,snapshot)
-    if confirmation.fingerprint!=fingerprint:
-        raise CommerceError("CART_CHANGED","Cart content, prices or delivery details changed; preview again",409)
-    if snapshot.requires_budget_approval or snapshot.requires_large_order_approval:
-        review=db.scalar(select(OrderConfirmation.token_hash).where(
-            OrderConfirmation.user_id==user.id,OrderConfirmation.cart_id==cart.id,
-            OrderConfirmation.cart_version==cart.version,OrderConfirmation.profile_version==user.profile_version,
-            OrderConfirmation.fingerprint==fingerprint,OrderConfirmation.purpose=="REVIEW",
-            OrderConfirmation.consumed_at.is_not(None),OrderConfirmation.consumed_at<=now,
-        ).limit(1))
-        if review is None:
-            raise CommerceError("ADDITIONAL_APPROVAL_REQUIRED","A separate spending acknowledgement is required",409)
+    verify_snapshot(confirmation,user,cart,snapshot,"ORDER")
+    if (snapshot.requires_budget_approval or snapshot.requires_large_order_approval) and not has_consumed_review(db,user,cart,snapshot):
+        raise CommerceError("ADDITIONAL_APPROVAL_REQUIRED","A separate spending acknowledgement is required",409)
+    validate_token_state(confirmation,user,cart,"ORDER")
+    now=utc_now()
     order=Order(user_id=user.id,restaurant_id=snapshot.restaurant_id,status="PLACED",
                 total=snapshot.total,eta_minutes=snapshot.eta_minutes,address=user.address,
                 city=user.city,created_at=now)

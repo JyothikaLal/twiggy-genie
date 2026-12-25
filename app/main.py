@@ -9,7 +9,7 @@ from app.routers.auth import router as auth_router
 from app.routers.commerce import router as commerce_router
 from app.services.errors import CommerceError
 
-app = FastAPI(title="Twiggy Genie", version="0.3.0")
+app = FastAPI(title="Twiggy Genie", version="0.4.0")
 app.include_router(auth_router)
 app.include_router(commerce_router)
 
