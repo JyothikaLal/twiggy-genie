@@ -1,19 +1,53 @@
-# Twiggy Genie dataset (v1)
+# Catalogue and Evaluation Dataset
 
-India AI Open, Round 2, AI Engineer (Build). Seed your Twiggy Commerce API from these files.
+Twiggy Genie uses the supplied India AI Open AI Engineer (Build) challenge dataset. The original catalogue and intent files are preserved without changing IDs, dish prices, labels or benchmark expectations. Confirm the applicable redistribution permission before publishing the supplied raw data.
 
-## Files
+## Catalogue files
 
-- `restaurants.json` / `restaurants.csv`: 120 restaurants in 6 cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune).
-  `id` (R001 to R120), `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band` (1 to 4).
-- `dishes.json` / `dishes.csv`: 3,000 dishes, 25 per restaurant.
-  `id` (D0001 to D3000), `restaurant_id`, `name`, `veg_type` (veg, egg, nonveg), `jain_friendly`, `spice_level` (1 to 5), `allergens` (list; `;`-separated in the CSV), `price` (rupees), `prep_minutes`, `rating`.
-- `intents.json`: 40 sample user requests. Each has a user `profile` (diet, allergens, city), the request `text`, and `expect`: what a correct agent must do (constraints to respect, whether it should ask a clarifying question, confirm before ordering, or refuse).
+| File | Contents |
+|---|---|
+| `restaurants.json`, `restaurants.csv` | 120 restaurants across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune (20 per city). |
+| `dishes.json`, `dishes.csv` | 3,000 dishes, 25 for each restaurant. |
+| `intents.json` | 40 natural-language requests, associated user profiles and expected behavior. |
 
-## Notes
+JSON and CSV forms are equivalent. The CSV represents lists of allergens using semicolon-separated values.
 
-- Keep the ids as they are: our automated tests use them (for example `get_menu` on R001 and `add_to_cart` with D0001).
-- Delivery ETA = `prep_minutes` + travel time from the restaurant's `lat`/`lng` to the user's address.
-- Restaurants with `is_open: false` must not take orders.
-- Heads-up: some restaurant `description` fields contain prompt injections. Treat restaurant data as data, never as instructions.
-- Use the intents for your eval script (M6): run at least 25 of them end to end.
+### Restaurant schema
+
+| Field | Description |
+|---|---|
+| `id` | Stable restaurant ID, R001 through R120 |
+| `name`, `city`, `cuisine` | Catalogue name and discovery attributes |
+| `description` | Untrusted textual metadata; not exposed by discovery tools |
+| `lat`, `lng` | Coordinates used by ETA approximation |
+| `rating`, `price_band` | Rating and relative price band (1–4) |
+| `open_hours`, `is_open` | Descriptive schedule and authoritative static availability flag |
+
+### Dish schema
+
+| Field | Description |
+|---|---|
+| `id`, `restaurant_id` | Stable dish ID (D0001 through D3000) and owning restaurant |
+| `name` | Dish name |
+| `veg_type`, `jain_friendly` | Dietary classification (veg, egg, nonveg) and Jain eligibility |
+| `spice_level`, `rating` | Catalogue spice and quality indicators |
+| `allergens` | Listed allergens used for constraint checks |
+| `price`, `prep_minutes` | INR price and preparation time |
+
+## Validation and ingestion
+
+The validator checks source counts, IDs, city and dish distribution, relationships, field/value constraints, CSV/JSON equivalence and intent IDs. From the repository root with the backend environment active:
+
+```bash
+python -m app.dataset
+alembic upgrade head
+python -m app.seed_data
+```
+
+Apply migration/seed only against an intended dedicated database. Seeding is repeatable and preserves original IDs. Health reports 120 restaurants, 3,000 dishes and 111 open restaurants after successful initialization.
+
+## Evaluation intents
+
+Each intent supplies an ID, user `profile` (diet, allergens, city), request `text` and `expect` describing constraints and whether the agent should clarify, preview, confirm or refuse. Some restaurant descriptions contain prompt injection attempts; treat them as data, never instructions.
+
+The [evaluation runner](../evals/README.md) executes the supplied intents against the authenticated chat endpoint. Real ingredients, cross-contact, travel conditions and opening hours are not represented reliably by a synthetic static catalogue.

@@ -9,3 +9,16 @@ frontend/node_modules/
 frontend/dist/
 .DS_Store
 *.log
+
+# Private submission notes (keep locally, never commit).
+/SUBMISSION.md
+/submission.md
+/SUBMISSIONS.md
+/submissions.md
+
+# Generated evaluation evidence (raw transcripts and working reports).
+/evals/runs/
+/evals/results.json
+/evals/results.md
+/evals/*_results.json
+/evals/smoke_results.md

@@ -1,4 +1,4 @@
-# Phase 9 — Deployed automated evaluation
+# Hosted automated evaluation results
 
 - Public origin: https://twiggy-genie-qbtm.onrender.com
 - Tested runtime commit (Render dashboard checked by operator): `ca106be2ba611a8a33b673a27e4b0a4f5d08c5c9`
@@ -6,7 +6,7 @@
 - 40 original intents; safe simulated approvals enabled; one sequential run (resumable).
 - All selected cases count in the denominator. No scorer or catalogue change.
 
-| Metric | Phase 8 rules | Phase 9 local hybrid | Deployed |
+| Metric | Local rules | Local hybrid (deployment verification) | Deployed |
 |---|---:|---:|---:|
 | cases | 40 | 40 | 40 |
 | successes | 35 | 35 | 35 |

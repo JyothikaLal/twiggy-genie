@@ -1,4 +1,4 @@
-# Phase 8 evaluation results
+# Local Groq-enabled hybrid evaluation results
 
 Simulated confirmation enabled: True
 

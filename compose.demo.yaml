@@ -2,19 +2,19 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: twiggy_phase9
-      POSTGRES_PASSWORD: twiggy_phase9_local
-      POSTGRES_DB: twiggy_phase9
+      POSTGRES_USER: twiggy_demo
+      POSTGRES_PASSWORD: twiggy_demo_local
+      POSTGRES_DB: twiggy_demo
     volumes:
-      - phase9_pg:/var/lib/postgresql/data
+      - demo_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U twiggy_phase9 -d twiggy_phase9"]
+      test: ["CMD-SHELL", "pg_isready -U twiggy_demo -d twiggy_demo"]
       interval: 3s
       timeout: 3s
       retries: 20
 
   web:
-    image: twiggy-genie:phase9
+    image: twiggy-genie:demo
     build: .
     depends_on:
       db:
@@ -22,9 +22,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg://twiggy_phase9:twiggy_phase9_local@db:5432/twiggy_phase9
-      GENIE_MODE: auto
-      GROQ_MODEL: openai/gpt-oss-120b
+      DATABASE_URL: postgresql+psycopg://twiggy_demo:twiggy_demo_local@db:5432/twiggy_demo
       PORT: "8000"
     ports:
       - "127.0.0.1:8001:8000"
@@ -36,4 +34,4 @@ services:
       retries: 24
 
 volumes:
-  phase9_pg:
+  demo_pg:

@@ -159,7 +159,7 @@ def main():
     p.add_argument('--base-url', default='http://127.0.0.1:8000')
     p.add_argument('--limit', type=int, default=40)
     p.add_argument('--confirm-orders', action='store_true')
-    p.add_argument('--output', type=Path, default=ROOT/'evals/results.json')
+    p.add_argument('--output', type=Path, default=ROOT/'evals/runs/results.json')
     p.add_argument('--allow-remote', action='store_true')
     args = p.parse_args()
     if not 1 <= args.limit <= 40: p.error('limit must be 1–40')
@@ -176,7 +176,7 @@ def main():
     report = {'summary': summary, 'confirm_orders': args.confirm_orders, 'cases': rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False)+'\n')
-    md = ['# Phase 8 evaluation results', '', f"Simulated confirmation enabled: {args.confirm_orders}", '', '| Metric | Value |', '|---|---|']
+    md = ['# Automated evaluation results', '', f"Simulated confirmation enabled: {args.confirm_orders}", '', '| Metric | Value |', '|---|---|']
     md += [f'| {k} | {v if v is not None else "Unknown"} |' for k,v in summary.items()]
     md += ['', '## Failed cases', ''] + [f"- {r['id']}: {', '.join(r['failures']+r['violations'])}" for r in rows if not r['success']]
     args.output.with_suffix('.md').write_text('\n'.join(md)+'\n')

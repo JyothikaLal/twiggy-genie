@@ -47,7 +47,7 @@ def code(response):
     return response.json()["detail"]["code"]
 
 def seed_confirmation_for_internal_test(uid,purpose="ORDER",expired=False,consumed=False):
-    """Simulates a trusted Phase 4 issuer; not an HTTP or application shortcut."""
+    """Simulates a trusted checkout issuer; not an HTTP or application shortcut."""
     raw=secrets.token_urlsafe(32)
     with SessionLocal.begin() as db:
         user=lock_user(db,uid); cart=lock_cart(db,uid)
@@ -70,7 +70,7 @@ def test_auth_required_and_no_checkout_shortcut(commerce):
         assert client.get(url).status_code==401
     token,_=account()
     assert client.post("/api/cart/items",json={"dish_id":"D2114"}).status_code==401
-    # Phase 4 exposes checkout but still rejects missing and invalid confirmation IDs.
+    # The checkout API rejects missing and invalid confirmation IDs.
     assert client.post("/api/orders",headers=bearer(token),json={}).status_code==422
     invalid=client.post("/api/orders",headers=bearer(token),json={"confirmation_id":"invalid"})
     assert invalid.status_code==409 and code(invalid)=="CONFIRMATION_INVALID"

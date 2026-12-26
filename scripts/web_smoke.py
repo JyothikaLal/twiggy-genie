@@ -1,4 +1,4 @@
-"""Optional real Chromium smoke test against a running Phase 7 web app.
+"""Optional real Chromium smoke test against a running Genie web app.
 Install playwright separately and its Chromium browser, or pass --chromium
 with an installed Chromium executable. Creates fresh demo/test accounts only.
 All orders are simulated. Uses the actual frontend, API and SSE stream.
@@ -79,7 +79,7 @@ def main():
         page.set_viewport_size({"width":1440,"height":900})
         page.get_by_role("button",name="Sign up",exact=True).click()
         email=f"web-smoke-{uuid4().hex}@example.test"
-        password="Phase7Smoke-pass!"
+        password="WebSmoke-pass!"
         page.get_by_label("Email",exact=True).fill(email)
         page.get_by_label("Password",exact=True).fill(password)
         page.get_by_label("Delivery address").fill("Test address, Bengaluru")
