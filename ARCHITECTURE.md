@@ -1,6 +1,6 @@
 # Architecture
 
-## Implemented through Phase 7
+## Implemented through Phase 8
 
 ```mermaid
 flowchart LR
@@ -92,8 +92,6 @@ stale cart/profile versions and expired previews and never automatically
 retries a potentially committed turn. Order status is polled every four seconds
 while visible (not an SSE push channel).
 
-## Upcoming
+## Deployment configuration (Phase 9)
 
-Run at least 25 provided intent evaluations with real, honestly
-reported task success, violations, calls, latency and available provider cost.
-Deploy with a stable encryption key, secrets, TLS and explicit MCP host allowlist.
+A multi-stage Docker build compiles React and serves its static output from FastAPI. One HTTPS origin serves the web UI, REST, SSE and /mcp. Render terminates TLS; an external PostgreSQL database stores persistent state. Startup validates configuration, migrates and seeds the unchanged catalogue before starting a single Uvicorn worker. The stable Fernet key is supplied as a secret. Deploy one instance against a dedicated database; concurrent migration/seed startup is not supported by this configuration. Public HTTPS verification and abuse prevention remain outstanding until verified.

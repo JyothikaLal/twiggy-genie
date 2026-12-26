@@ -1,6 +1,6 @@
 # Twiggy Genie — Phases 0–8
 
-Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 adds the evaluation runner; measured evaluation results and public deployment remain to be completed.
+Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 evaluation is measured; Phase 9 provides a deployment configuration. Public deployment verification is pending.
 
 ## Start locally (Linux, from the project root)
 
@@ -586,68 +586,26 @@ Run against the seeded development server:
 python -m scripts.evaluate --limit 40 --confirm-orders --output evals/results.json
 ```
 
-See [evaluation protocol](evals/README.md). The runner writes JSON evidence and a Markdown summary. Live results: **not yet measured**. After a live run, append the generated Markdown summary here, including failures and provider mode.
+See [evaluation protocol](evals/README.md). The runner writes JSON evidence and a Markdown summary. Measured results are below.
 
 ## Phase 8 — Measured evaluation results
 
-### Rules-based baseline
+Both runs evaluated all 40 supplied intents with simulated confirmation enabled.
 
-# Phase 8 evaluation results
+| Metric | Rules | Groq-enabled hybrid |
+|---|---:|---:|
+| Success | 35/40 (87.5%) | 35/40 (87.5%) |
+| Detected constraint violations | 0 | 0 |
+| Execution errors | 0 | 0 |
+| Average tool calls | 3.98 | 4.08 |
+| Average latency (ms) | 265.77 | 460.80 |
+| Total estimated cost (USD) | 0 | Unknown |
+| Provider-failed turns | 0 | 27 |
 
-Simulated confirmation enabled: True
+Full measured summaries: [rules](evals/rules_results.md), [hybrid](evals/groq_results.md). The hybrid run used `openai/gpt-oss-120b` and fallback; it is not a pure LLM benchmark. Cost is unknown, not zero.
 
-| Metric | Value |
-|---|---|
-| cases | 40 |
-| successes | 35 |
-| task_success_pct | 87.5 |
-| cases_with_violations | 0 |
-| constraint_violations | 0 |
-| execution_errors | 0 |
-| average_tool_calls | 3.98 |
-| average_latency_ms | 265.77 |
-| total_cost_usd | 0.0 |
-| prompt_tokens | 0 |
-| completion_tokens | 0 |
-| modes | ['rules'] |
-| models | [] |
-| provider_failed_turns | 0 |
+Failures: intent 5 requested an unavailable paneer biryani in Pune; an alternative was offered but not accepted, so large-order review was not demonstrated. Intents 15 and 29 requested chicken biryani in cities without that dish. Intents 20 and 34 requested desserts in Mumbai and Hyderabad, which have no Desserts cuisine restaurants in the supplied catalogue. No dataset or safety constraints were changed to improve scores. The separate Genie smoke test demonstrated additional spending approval for a ₹2,176 cart.
 
-## Failed cases
+## Phase 9 — Deployment
 
-- 5: large_order_review_not_demonstrated
-- 15: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
-- 20: nonempty_verified_preview
-- 29: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
-- 34: nonempty_verified_preview
-
-### Rules-based baseline
-
-# Phase 8 evaluation results
-
-Simulated confirmation enabled: True
-
-| Metric | Value |
-|---|---|
-| cases | 40 |
-| successes | 35 |
-| task_success_pct | 87.5 |
-| cases_with_violations | 0 |
-| constraint_violations | 0 |
-| execution_errors | 0 |
-| average_tool_calls | 3.98 |
-| average_latency_ms | 265.77 |
-| total_cost_usd | 0.0 |
-| prompt_tokens | 0 |
-| completion_tokens | 0 |
-| modes | ['rules'] |
-| models | [] |
-| provider_failed_turns | 0 |
-
-## Failed cases
-
-- 5: large_order_review_not_demonstrated
-- 15: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
-- 20: nonempty_verified_preview
-- 29: confirmation_preview, nonempty_verified_preview, requested_dish_quantity
-- 34: nonempty_verified_preview
+See [deployment instructions](deploy/README.md). Public URL and remote verification results are pending. All orders are simulated; use test data only. The public evaluation token endpoint is intentionally available for the challenge and must not be treated as a production-grade abuse-resistant service.
