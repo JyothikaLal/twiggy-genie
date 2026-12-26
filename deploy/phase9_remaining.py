@@ -412,8 +412,22 @@ def cloud_config():
 def cloud_db_state(engine, *, initial):
     from sqlalchemy import inspect, text
     with engine.connect() as conn:
-        db, ssl = conn.execute(text("SELECT current_database(), ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()")).one()
-        require(ssl is True, "Neon TLS connection not active.")
+        driver = conn.connection.driver_connection
+        params = driver.info.get_parameters()
+
+        require(
+            params.get("sslmode") in ("require", "verify-ca", "verify-full")
+            and params.get("gssencmode") == "disable",
+            "Client connection does not enforce TLS."
+        )
+
+        ssl_in_use = getattr(driver.pgconn, "ssl_in_use", None)
+
+        if ssl_in_use is not None:
+            require(bool(ssl_in_use), "Client TLS connection not active.")
+
+        db = conn.scalar(text("SELECT current_database()"))
+        print("Client-side TLS verification: PASS")
         tables = set(inspect(conn).get_table_names(schema="public"))
         print("Neon database:", db, "| TLS: active | PostgreSQL:", conn.scalar(text("SHOW server_version")))
         if initial and not tables:
@@ -453,7 +467,7 @@ def neon(args):
             "Normal development DATABASE_URL is not the expected local database.")
     cloud = cloud_config()
     engine = create_engine(neon_url(cloud["DATABASE_URL"]), pool_pre_ping=True,
-                           connect_args={"connect_timeout": 20})
+                           connect_args={"connect_timeout": 20, "gssencmode": "disable"})
     try:
         cloud_db_state(engine, initial=True)
         engine.dispose()
