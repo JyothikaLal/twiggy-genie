@@ -413,7 +413,15 @@ def cloud_db_state(engine, *, initial):
     from sqlalchemy import inspect, text
     with engine.connect() as conn:
         driver = conn.connection.driver_connection
-        params = driver.info.get_parameters()
+        params = {
+            opt.keyword.decode(): opt.val.decode()
+            for opt in driver.pgconn.info
+            if opt.keyword in (b"sslmode", b"gssencmode")
+            and opt.val is not None
+        }
+
+        print("SSL mode:", params.get("sslmode"))
+        print("GSS encryption mode:", params.get("gssencmode"))
 
         require(
             params.get("sslmode") in ("require", "verify-ca", "verify-full")
