@@ -34,6 +34,27 @@ Public verification was recorded on **26 December 2026** against deployed runtim
 | Web experience | Responsive chat, live tool activity, persisted conversations, cart previews, profile editing and order tracking. |
 | Evaluation | Automated intent scoring, metrics for task completion and detected violations, provider-mode disclosure, latency and estimated model cost. |
 
+### Feature status
+
+The following status describes the current implementation, not a roadmap. All ordering features are simulated.
+
+| Feature | Status | Verification / scope |
+|---|---|---|
+| Signup, login, logout and editable user profiles | Implemented | Backend regression and browser smoke cover authentication and user isolation. |
+| Evaluation-token endpoint and fresh demo login | Implemented | Creates an independent synthetic user, profile and empty cart on each request. |
+| Catalogue search, menu retrieval and eligibility filtering | Implemented | Original catalogue, typed filters and deterministic availability, diet and allergy rules. |
+| Cart editing, recalculation and constraint checks | Implemented | One-restaurant draft; add, set, remove, replace, clear and restrict. |
+| Order preview, spending approval and final confirmation | Implemented | Expiring, single-use authorization; server verifies and consumes confirmation atomically. |
+| Order placement, tracking and cancellation | Implemented (simulation) | Only simulated orders; cancellation before preparation. |
+| Genie assistant and multi-turn chat | Implemented | Groq tool planning, rules fallback, persisted sessions and verified SSE. Intent coverage is partial. |
+| Authenticated MCP server | Implemented | Eight tools with exact names preserved; SDK and external Inspector verification recorded. |
+| Responsive web application | Implemented | Chat, cart, previews, profile and order activity; frontend tests and production build pass. |
+| Automated intent evaluation | Implemented | 35 of 40 tasks succeeded in the recorded hosted run; zero detected violations, five failed tasks. |
+| Container and hosted demonstration | Implemented | Local Compose and Render/Neon deployment instructions; historical HTTPS verification documented below. |
+| Real payments, live fulfillment and production operations | Out of scope | No payment gateway, real inventory, production rate limits or full MCP OAuth discovery. |
+
+See [API and tool reference](docs/API.md), [architecture](ARCHITECTURE.md), and [evaluation reports](evals/README.md) for the implementation details and known limitations.
+
 ## Architecture
 
 ```mermaid
@@ -146,7 +167,18 @@ See the [deployment guide](deploy/README.md) for cloud configuration, verificati
 
 ### Environment configuration
 
-Copy `.env.example` for the complete template.
+The committed [`.env.example`](.env.example) is the complete, directly copyable configuration template. The setup command above copies it only if `.env` is missing. Local development defaults match the PostgreSQL service in `compose.yaml`. Actual Groq keys, cloud database credentials and Fernet keys must live in an ignored `.env` or the hosting platform's secret settings.
+
+A minimal rules-only configuration in the local `.env` uses the bundled development database:
+
+```dotenv
+DATABASE_URL=postgresql+psycopg://twiggy:twiggy_local@127.0.0.1:5433/twiggy
+GENIE_MODE=rules
+GROQ_API_KEY=
+GENIE_STATE_KEY=
+```
+
+Generate `GENIE_STATE_KEY` using the setup command above before container startup. The empty placeholder is not a usable production key. Keep the remaining defaults from the template. For hybrid mode, set `GENIE_MODE=auto` and supply your own `GROQ_API_KEY` and supported `GROQ_MODEL`. The local database password is a development-only default, not a cloud credential.
 
 | Variable | Purpose |
 |---|---|
@@ -161,6 +193,55 @@ Copy `.env.example` for the complete template.
 | `ORDER_SIM_SECONDS_PER_MINUTE` | Simulated delivery clock, default one real second per simulated minute. |
 | `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | Additional explicitly trusted MCP hosts and origins. |
 | `GENIE_INPUT_USD_PER_MTOK`, `GENIE_OUTPUT_USD_PER_MTOK` | Optional actual provider rates for USD cost estimates. |
+
+## Test logins and evaluator access
+
+No shared, pre-seeded username/password is required. Reviewers can access the application immediately with the existing fresh demo account flow; each use creates a separate synthetic account rather than reusing someone else's cart or orders.
+
+| Access method | How to sign in | Profile / scope |
+|---|---|---|
+| Hosted demo (recommended for reviewers) | Open [the live app](https://twiggy-genie-qbtm.onrender.com) and click **Try a fresh demo account**. No password is required. | Bengaluru, vegetarian, peanut exclusion, ₹500 default budget. |
+| Local demo | Open the running frontend (port 5173, or port 8000/8001 for a built or containerized app) and choose the same demo button. | Same default profile; fresh local account. |
+| Normal email/password login test | Use **Sign up** with synthetic details, then **Sign out** and **Sign in** with the same email and password. | Persistent account in the chosen test database. |
+| API/MCP evaluator | Create a fresh bearer credential using `POST /api/eval/token` with the example below. | Independent synthetic user and empty cart; no password-login capability. |
+
+### Sample test login (local only)
+
+Create the following account yourself through **Sign up** on an isolated local test instance, then use those same credentials to test **Sign in**. These are example test values, not credentials for an existing hosted user. If the email is already used in your test database, replace it with another unique `@example.test` address.
+
+| Field | Example value |
+|---|---|
+| Email | `twiggy-reviewer@example.test` |
+| Password | `TwiggyLocalTest2026!` (local example only; do not reuse for a real account) |
+| City | Bengaluru |
+| Delivery address | Evaluation address, Bengaluru |
+| Diet | Vegetarian (`veg`) |
+| Allergens to exclude | Peanut |
+| Default budget | ₹500 |
+
+For the public hosted instance, use a fresh demo account or a unique synthetic signup with a private password instead of the sample credentials. No real address or payment details are needed.
+
+### Evaluator bearer credential
+
+With the virtual environment active, choose the local API origin, or set `BASE` to the hosted HTTPS origin if you are performing an authorized demo check. The command stores the returned credential in a shell variable without printing it.
+
+```bash
+BASE=http://127.0.0.1:8000
+TOKEN=$(curl -fsS "$BASE/api/eval/token" \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+curl -fsS "$BASE/api/profile" -H "Authorization: Bearer $TOKEN"
+```
+
+The token endpoint returns exactly `{"token":"<opaque bearer token>"}`. Use `Authorization: Bearer <token>` for authenticated REST and MCP requests; configure an external MCP client's header privately and use `$BASE/mcp` with Streamable HTTP. No permanent test bearer token is published. When finished, revoke this token and clear the shell variable:
+
+```bash
+curl -fsS -X POST "$BASE/api/auth/logout" -H "Authorization: Bearer $TOKEN"
+unset TOKEN
+```
+
+All orders are simulated. Inspect the cart and explicitly approve any required spending review and final confirmation before testing placement. See the [API reference](docs/API.md) for complete request schemas.
 
 ## Using Genie
 
@@ -192,6 +273,41 @@ The MCP endpoint uses the official SDK with stateless Streamable HTTP and an aut
 | `cancel_order` | Cancel an owned order before preparation. |
 
 For routes, request examples, streaming events, MCP connection and Inspector instructions, see the [API and tool reference](docs/API.md).
+
+### Required endpoint contract
+
+The following inventory lists the implemented HTTP methods and literal route paths. The API contract and the eight MCP tool names above are retained; there are no renamed aliases in place of the original routes or tools. The live OpenAPI specification is available at `/openapi.json` and the interactive documentation at `/docs`.
+
+| Method | Exact path | Access / purpose |
+|---|---|---|
+| GET | `/health` | Public process health |
+| GET | `/api/health` | Public catalogue/database health |
+| POST | `/api/auth/signup` | Public account creation |
+| POST | `/api/auth/login` | Public email/password login |
+| POST | `/api/auth/logout` | Bearer; revoke credential |
+| GET | `/api/profile` | Bearer; read profile |
+| PATCH | `/api/profile` | Bearer; update profile |
+| POST | `/api/eval/token` | Public; fresh evaluator token |
+| GET | `/api/restaurants` | Bearer; search via query parameters |
+| POST | `/api/restaurants/search` | Bearer; search via JSON filters |
+| GET | `/api/restaurants/{restaurant_id}/menu` | Bearer; retrieve menu |
+| GET | `/api/cart` | Bearer; read draft |
+| POST | `/api/cart/items` | Bearer; edit draft |
+| DELETE | `/api/cart` | Bearer; clear draft |
+| POST | `/api/cart/preview` | Bearer; read-only cart preview |
+| POST | `/api/orders/preview` | Bearer; formal checkout preview/review |
+| POST | `/api/orders` | Bearer; place confirmed simulated order |
+| GET | `/api/orders` | Bearer; owned order history |
+| GET | `/api/orders/{order_id}` | Bearer; track owned order |
+| POST | `/api/orders/{order_id}/cancel` | Bearer; cancel owned order |
+| POST | `/api/chat/sessions` | Bearer; create chat |
+| GET | `/api/chat/sessions` | Bearer; list owned chats |
+| GET | `/api/chat/sessions/{session_id}` | Bearer; chat history |
+| POST | `/api/chat/sessions/{session_id}/messages` | Bearer; JSON turn |
+| POST | `/api/chat/sessions/{session_id}/stream` | Bearer; SSE turn |
+| Streamable HTTP | `/mcp` | Bearer; official MCP transport |
+
+The MCP transport publishes the complete typed schemas through tool discovery. REST and MCP clients share the same commerce validation; API bearer identity is resolved by the server. The evaluator response remains token-only, and checkout IDs remain expiring, purpose-bound and single-use. For request/response examples and MCP Inspector verification, refer to [docs/API.md](docs/API.md).
 
 ## Dataset
 
@@ -259,7 +375,42 @@ See the [evaluation methodology](evals/README.md), [rules baseline](evals/rules_
 
 ### Recorded engineering verification
 
-The uploaded repository documents a prior seeded-database regression of 115 backend tests and 68 subtests, six frontend tests and seven browser scenarios. It also records local Docker persistence (three matching simulated order IDs before/after container recreation) and public HTTPS verification of authentication, cart isolation, SSE, browser flows, and the official MCP SDK/Inspector CLI with eight tools and rejection of invalid confirmations. These checks refer to previously tested builds, not a fresh test of later documentation changes.
+The local submission-cleanup regression on 26 December 2026 passed 115 backend tests and 68 subtests, six frontend tests, the TypeScript/Vite production build, catalogue validation and Alembic schema check. Earlier verification also recorded seven browser scenarios. It also records local Docker persistence (three matching simulated order IDs before/after container recreation) and public HTTPS verification of authentication, cart isolation, SSE, browser flows, and the official MCP SDK/Inspector CLI with eight tools and rejection of invalid confirmations. These checks refer to previously tested builds, not a fresh test of later documentation changes.
+
+## AI usage log
+
+AI was used both as a development assistant and as a runtime component. These are distinct uses: development assistance does not constitute benchmark execution or a claim that every generated change was independently correct.
+
+### Development assistance
+
+The following retrospective log summarizes the documented AI-assisted work in this project. Task descriptions are summaries, not verbatim prompts or an exhaustive record of every interaction.
+
+| AI tool | Task / use | Resulting artifact or activity | Developer verification |
+|---|---|---|---|
+| ChatGPT | Guide implementation and integration of conversational ordering across backend and web client | Implementation guidance, troubleshooting and checkout/streaming checks during development | Local tests and manual frontend checks reported by the developer. |
+| ChatGPT | Design and generate the automated evaluation framework and related commands | Evaluation runner, report generation and scoring workflow; original catalogue and intent set retained | Local rules and Groq-enabled runs recorded in [evals/](evals/README.md); review the failed cases and provider fallback. |
+| ChatGPT | Assist with deployment automation, provider troubleshooting and release verification | Deployment patches, Docker/Render setup guidance and smoke-test workflow | Developer executed local and hosted checks; sanitized hosted evidence is retained in [deployed results](evals/deployed_results.md). |
+| ChatGPT | Review runtime repository and prepare public-facing documentation and cleanup patches | README, architecture, REST/MCP reference, deployment guide, cleanup of obsolete automation and private submission exclusion | Developer applied the earlier cleanup, passed regression checks and pushed the verified commit `d1e9443`. |
+| ChatGPT | Expand submission documentation for reviewers | Explicit feature statuses, test access, environment guidance, contract inventory, AI usage disclosures and architecture trade-offs | Documentation changes are reviewed against source routes, schemas and models; the application code and prior measured evidence remain unchanged. |
+
+AI assistance included generating suggestions and code/documentation patches. The developer applied the patches, ran the local checks, reviewed results and controlled the commit, push and deployment decisions. No exact counts of development prompts, development-token usage or development cost were collected here; none are inferred. Credentials, user data and private conversation transcripts are not included in this log.
+
+### Runtime AI usage
+
+The agent uses the Groq SDK with a configurable tool-calling model (default `openai/gpt-oss-120b`). It plans permitted discovery and cart operations against structured tool outputs. Application services, not the model, enforce constraints, validate authoritative prices, issue authorizations and execute checkout. The `rules` mode runs without provider calls; `auto` can fall back to local rules.
+
+| Runtime evidence | Recorded / available information |
+|---|---|
+| Provider and model | Groq, `openai/gpt-oss-120b` in the recorded hosted evaluation |
+| Observed agent modes | `groq`, `groq_fallback`, `rules` |
+| Hosted run | 40 evaluated intents, 35 successful (87.5%), 0 detected constraint violations, 0 execution errors |
+| Token usage | 21,102 prompt tokens and 1,801 completion tokens (reported totals for the hosted evaluation) |
+| Provider-failed turns | 27 in the hosted run; a turn can include multiple provider/tool invocations |
+| Estimated provider cost | Unknown (the hosted record has null cost); not a claim of zero expenditure |
+
+Per-turn metrics report mode, model, model calls, tool calls, prompt and completion tokens, latency, provider failure and estimated cost where configured and available. Agent tool-call records capture redacted arguments, result summaries, success and latency; raw bearer and checkout tokens must never be published. The evaluation runner aggregates results and writes raw case evidence into the ignored `evals/runs/` directory by default.
+
+For traceable, sanitized runtime AI usage, refer to [the measured hosted report](evals/deployed_results.md) and [its machine-readable summary](evals/deployed_summary.json). These are measured historical results, not a new run or a guarantee of comparable future performance. No fabricated cost or prompt-level log is supplied.
 
 ## Repository structure
 

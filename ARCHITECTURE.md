@@ -201,6 +201,27 @@ erDiagram
 | Checkout and orders | `order_confirmations`, `orders`, `order_items` | Hashed review/confirmation authorization and immutable priced item snapshots, simulated status. |
 | Conversation | `chat_sessions`, `chat_messages`, `tool_call_logs` | Session lease/state, conversation messages and redacted execution records. |
 
+### Physical data model and invariants
+
+The entity relationship diagram above shows logical ownership. The table below makes the physical model explicit: primary keys (PK), foreign keys (FK), significant attributes and constraints correspond to the SQLAlchemy definitions in [app/models.py](app/models.py) and the committed [Alembic migration](alembic/versions/285efdf90cf9_initial_schema.py). PostgreSQL also tracks the migration revision separately.
+
+| Table | Primary key / important foreign keys | Principal attributes and invariants |
+|---|---|---|
+| `users` | PK `id`; unique `email` | `password_hash` (nullable for evaluator accounts), `address`, `city`, `lat`, `lng`, `diet`, `allergens`, positive `budget`, `profile_version`, `is_eval`, `created_at`. Valid diet and coordinate range enforced. |
+| `api_tokens` | PK `token_hash`; FK `user_id → users.id` | `created_at`, `expires_at`, nullable `revoked_at`. Only a digest of the opaque bearer token persists. |
+| `restaurants` | PK `id` (original catalogue ID) | `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`. City/opening, rating and band support filtering; descriptions are untrusted. |
+| `dishes` | PK `id`; FK `restaurant_id → restaurants.id` | `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price`, `prep_minutes`, `rating`. Positive price/preparation time and valid dietary/rating/spice values. |
+| `carts` | PK `id`; unique FK `user_id → users.id` | `version`, JSON `constraints`, `updated_at`. One persistent draft per user; version invalidates earlier approvals. |
+| `cart_items` | Composite PK/FKs `cart_id → carts.id`, `dish_id → dishes.id` | `quantity` between 1 and 99. Services enforce same-restaurant, eligible and budget/ETA-constrained contents. |
+| `orders` | PK `id`; FKs `user_id → users.id`, `restaurant_id → restaurants.id` | `status`, positive `total`, nonnegative `eta_minutes`, `address`, `city`, `created_at`, nullable `cancelled_at`. Captures a server-validated simulated order. |
+| `order_items` | Composite PK/FKs `order_id → orders.id`, `dish_id → dishes.id` | `name_snapshot`, `unit_price`, `quantity`, JSON `dietary_snapshot`. Retains the priced and dietary snapshot even if catalogue attributes change. |
+| `order_confirmations` | PK `token_hash`; FKs `user_id → users.id`, `cart_id → carts.id` | `cart_version`, `profile_version`, `fingerprint`, `purpose` (REVIEW/ORDER), `expires_at`, nullable `consumed_at`. Hash, versions, scope, validity and single use are rechecked in checkout. |
+| `chat_sessions` | PK `id`; FK `user_id → users.id` | JSON `state`, `created_at`. Holds session lease, conversation constraints and encrypted pending approval state. |
+| `chat_messages` | PK `id`; FK `session_id → chat_sessions.id` | `role` (user/assistant/tool), JSON `content`, `created_at`. User and assistant messages are persisted for session history. |
+| `tool_call_logs` | PK `id`; FKs `user_id → users.id`, nullable `session_id → chat_sessions.id` | `tool_name`, redacted JSON `arguments` and `result_summary`, `ok`, `latency_ms`, `created_at`. Provides redacted execution evidence for agent tool calls. |
+
+Application services complement the database constraints. For example, the composite key prevents duplicate cart lines, but the one-restaurant rule and the cross-item budget/ETA checks are validated by the commerce service. A catalogue dish's current price is authoritative while editing the draft; placement snapshots validated item prices and the total. Cart/profile versions and the checkout fingerprint bind authorization to the same reviewed state.
+
 ## Web client
 
 The React/Vite UI is a single workspace for authentication, preferences, conversations, cart, confirmation and orders. Development uses a same-origin Vite API proxy. In the built deployment, FastAPI mounts only `frontend/dist` after API/MCP routes. The per-tab bearer credential is stored in sessionStorage; the client preserves the last chat for the user, never passwords or private checkout tokens.
@@ -221,6 +242,24 @@ flowchart LR
 A Node.js build stage runs frontend tests and compiles the UI. The Python runtime stage packages FastAPI, the built assets, migrations, catalogue and smoke clients, then runs as a non-root user. Startup validates the Fernet key, validates the dataset, applies the migration, seeds the database and starts one Uvicorn worker. Render terminates HTTPS, and Neon persists application state outside the container. A separate local full-stack Compose service uses its own named database volume.
 
 The recorded public verification on 26 December 2026 corresponds to runtime commit `ca106be2ba611a8a33b673a27e4b0a4f5d08c5c9`; see the [deployment guide](deploy/README.md) and [measured hosted evaluation](evals/deployed_results.md). Concurrent multi-instance migration/seed startup is not managed by this deployment configuration.
+
+## Design decisions and trade-offs
+
+The following decisions describe the existing implementation and the alternatives consciously left outside this demonstration's scope.
+
+| Decision | Benefit / rationale | Trade-off or remaining boundary |
+|---|---|---|
+| Shared commerce services and typed dispatcher rather than duplicating logic in REST, MCP and chat | Consistent validation, price calculation and authorization across interfaces; one testable service layer. | Changes to shared contracts must be coordinated across clients and agent planning. |
+| Groq tool planning combined with deterministic policy and rules fallback rather than unconstrained model execution | Natural-language flexibility with local constraint enforcement; the system can still operate if the provider is unavailable. | Rules have narrower language coverage and model/fallback behavior varies. The recorded hosted evaluation succeeded in 35/40 cases and reported 27 provider-failed turns. |
+| Server-controlled checkout with explicit review and final confirmation rather than a model-controlled purchase | Limits unauthorized placement, stale approvals and replay; review of expensive orders is separate from final consent. | Additional user interaction, state/version checks and token expiry may require a fresh preview. External MCP clients still have to obtain real human consent. |
+| Relational PostgreSQL with atomic placement, hashed tokens and immutable order snapshots rather than in-memory shopping state | Durable ownership, consistency, single-use confirmation and auditable simulated orders. | Database provisioning, migration and careful transaction/lock management are necessary; the deployed configuration runs one worker. |
+| Short-lived session lease and per-tool transactions instead of one transaction spanning a model call | Avoids holding database locks while waiting on the provider and enables tool-level persistence. | An interrupted turn can retain an earlier committed cart mutation; clients must refresh state before retrying rather than blindly replay. |
+| Fetch-based SSE for chat rather than bidirectional WebSockets; periodic polling for order status | Simple authenticated HTTP streaming and incremental rendering using the same origin; browser reconnect behavior remains explicit. | Order updates are not instant push notifications; interrupted streams require recovery and potentially an additional request. |
+| Static catalogue and geographic ETA simulation rather than live inventory/maps/delivery services | Repeatable benchmark with the original IDs, predictable prices and deterministic constraint checks. | Real-time availability, terrain/traffic, real-world ingredients and cross-contact are not guaranteed. |
+| Stateless MCP Streamable HTTP with per-request opaque bearer authentication rather than complete OAuth discovery/session infrastructure | Reuses established identity and tool contracts and supports authenticated compatible MCP clients and Inspector. | Not all OAuth-only clients can connect; public evaluator-token provisioning has no production abuse controls. |
+| Same-origin packaged web/API deployment with Render and external Neon PostgreSQL rather than independently hosted frontend/backends | One public URL, fewer CORS issues and persistence separate from the ephemeral container. | Hosted cold starts, provider/database availability and single-instance startup constraints affect latency and availability. Concurrent migration orchestration and production operational safeguards are not included. |
+
+These trade-offs prioritize a reproducible, evaluable simulator and strong deterministic validation over broad production integrations. Retaining the original API paths and MCP tool names supports the existing evaluator and external clients. Production hardening, real payments, live delivery, advanced availability monitoring and full OAuth are intentionally not claimed.
 
 ## Trust boundaries and limitations
 
