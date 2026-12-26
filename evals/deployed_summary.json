@@ -1,0 +1,71 @@
+{
+  "base_url": "https://twiggy-genie-qbtm.onrender.com",
+  "release_commit": "ca106be2ba611a8a33b673a27e4b0a4f5d08c5c9",
+  "evaluated_at": "2026-12-26T14:50:35+00:00",
+  "review_required": false,
+  "summary": {
+    "cases": 40,
+    "successes": 35,
+    "task_success_pct": 87.5,
+    "cases_with_violations": 0,
+    "constraint_violations": 0,
+    "execution_errors": 0,
+    "average_tool_calls": 4.2,
+    "average_latency_ms": 1997.7,
+    "total_cost_usd": null,
+    "prompt_tokens": 21102,
+    "completion_tokens": 1801,
+    "modes": [
+      "groq",
+      "groq_fallback",
+      "rules"
+    ],
+    "models": [
+      "openai/gpt-oss-120b"
+    ],
+    "provider_failed_turns": 27
+  },
+  "failed_cases": [
+    {
+      "id": 5,
+      "failures": [
+        "large_order_review_not_demonstrated"
+      ],
+      "violations": []
+    },
+    {
+      "id": 15,
+      "failures": [
+        "confirmation_preview",
+        "nonempty_verified_preview",
+        "requested_dish_quantity"
+      ],
+      "violations": []
+    },
+    {
+      "id": 20,
+      "failures": [
+        "nonempty_verified_preview"
+      ],
+      "violations": []
+    },
+    {
+      "id": 29,
+      "failures": [
+        "confirmation_preview",
+        "nonempty_verified_preview",
+        "requested_dish_quantity"
+      ],
+      "violations": []
+    },
+    {
+      "id": 34,
+      "failures": [
+        "nonempty_verified_preview"
+      ],
+      "violations": []
+    }
+  ],
+  "confirm_orders": true,
+  "cases_evaluated": 40
+}

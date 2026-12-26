@@ -1,6 +1,6 @@
 # Architecture
 
-## Implemented through Phase 8
+## Implemented through Phase 9
 
 ```mermaid
 flowchart LR
@@ -95,3 +95,18 @@ while visible (not an SSE push channel).
 ## Deployment configuration (Phase 9)
 
 A multi-stage Docker build compiles React and serves its static output from FastAPI. One HTTPS origin serves the web UI, REST, SSE and /mcp. Render terminates TLS; an external PostgreSQL database stores persistent state. Startup validates configuration, migrates and seeds the unchanged catalogue before starting a single Uvicorn worker. The stable Fernet key is supplied as a secret. Deploy one instance against a dedicated database; concurrent migration/seed startup is not supported by this configuration. Public HTTPS verification and abuse prevention remain outstanding until verified.
+
+<!-- PHASE9-FINAL-BEGIN -->
+## Phase 9 — Verified deployment topology
+
+```mermaid
+flowchart LR
+    U[Browser / evaluator] -->|HTTPS| R[Render Docker: FastAPI + built React]
+    M[External MCP Inspector] -->|HTTPS / bearer| R
+    R -->|TLS PostgreSQL| N[(Dedicated Neon PostgreSQL)]
+    R -->|tool planning only| G[Groq API]
+    R --> F[Deterministic fallback]
+```
+
+Render serves frontend assets and REST/SSE/MCP on one origin. Its container runs one Uvicorn worker as a non-root user and initializes the committed migration chain and original dataset before serving. Neon persists state outside the container; cloud credentials and the stable Fernet key remain secret. Local development and the isolated Docker test deployment are separate databases. Public test-account identity was cross-checked in the intended Neon database without publishing its ID. Inspector used Streamable HTTP with an opaque scoped-by-user bearer, not OAuth discovery. The system is a demonstration; limitations and measured fallback are listed in [SUBMISSION.md](SUBMISSION.md).
+<!-- PHASE9-FINAL-END -->

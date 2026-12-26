@@ -1,6 +1,6 @@
-# Twiggy Genie — Phases 0–9 (deployment in progress)
+# Twiggy Genie — Phases 0–9 (public demo)
 
-Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 evaluation is measured; Phase 9 provides a deployment configuration. Public deployment verification is pending.
+Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 evaluation is measured; Phase 9 public deployment and its actual evaluation results are documented below.
 
 ## Start locally (Linux, from the project root)
 
@@ -45,9 +45,9 @@ npm run dev
 
 Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally at http://localhost:5173. Backend docs: http://127.0.0.1:8000/docs.
 
-## Next phases
+## Implementation status
 
-Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP, Genie agent and responsive React UI are implemented through Phase 7. Formal natural-language evaluations are implemented and measured. Public deployment verification remains pending.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP, Genie agent and responsive React UI are implemented through Phase 7. Formal natural-language evaluations are implemented and measured. Public deployment verification and its measured results are documented below.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -608,7 +608,7 @@ Failures: intent 5 requested an unavailable paneer biryani in Pune; an alternati
 
 ## Phase 9 — Deployment
 
-See [deployment instructions](deploy/README.md). Public URL and remote verification results are pending. All orders are simulated; use test data only. The public evaluation token endpoint is intentionally available for the challenge and must not be treated as a production-grade abuse-resistant service.
+See [deployment instructions](deploy/README.md). Public URL and remote verification results appear below. All orders are simulated; use test data only. The public evaluation token endpoint is intentionally available for the challenge and must not be treated as a production-grade abuse-resistant service.
 
 ### Phase 9 — Local verification
 
@@ -639,5 +639,27 @@ runtime. Sanitized provider exception class/status logging aids diagnosis.
 | Total estimated cost | Unknown | Unknown |
 
 The hybrid result is not a pure LLM benchmark. The same five intents failed.
-Provider reliability and public HTTPS deployment verification remain pending.
+Provider reliability remains a measured limitation; public deployment evidence appears below.
 Use test profiles only; public demo abuse prevention is not production-grade.
+
+<!-- PHASE9-FINAL-BEGIN -->
+## Phase 9 — Final deployment evidence
+
+**Public demo deployment verified.** This is a simulated ordering demo, not a production commerce system.
+
+- Web: https://twiggy-genie-qbtm.onrender.com
+- Health: https://twiggy-genie-qbtm.onrender.com/api/health
+- API docs: https://twiggy-genie-qbtm.onrender.com/docs
+- MCP Streamable HTTP: `https://twiggy-genie-qbtm.onrender.com/mcp` (fixed bearer token required)
+- Tested runtime commit: `ca106be2ba611a8a33b673a27e4b0a4f5d08c5c9` (dashboard commit/logs operator confirmed)
+- Render deployment verified at 2026-12-26T14:41:02+00:00 UTC; Singapore Free demo configuration.
+- Neon PostgreSQL 16; TLS client verification and migration `285efdf90cf9`; fresh public API account verified in the same database.
+- Health: 120 restaurants, 3,000 dishes, 111 open. Local Docker persistence and regression results are recorded above.
+- Public authentication, cart isolation, Genie SSE and seven browser scenarios passed.
+- Official MCP Python SDK smoke and Inspector CLI @modelcontextprotocol/inspector@2.20.0 passed: eight tools, schemas, search/menu, cart, confirmation preview and invalid confirmation rejection.
+- Deployed evaluation: **35/40 (87.5%)**, detected constraint violations 0, execution errors 0, provider-failed turns 27.
+
+Full results: [deployed evaluation](evals/deployed_results.md). Review the task failures and fallback behavior; no claim of 100% success or pure Groq execution. [Submission and reproducibility guide](SUBMISSION.md) and [deployment runbook](deploy/phase9_final_README.md).
+
+Use synthetic profiles only. Free instances may sleep, model quota can trigger fallback, and public account creation is not production-grade abuse-resistant.
+<!-- PHASE9-FINAL-END -->
