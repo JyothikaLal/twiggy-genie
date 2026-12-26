@@ -1,5 +1,6 @@
 """Bounded tool agent with a server-owned human approval state machine."""
 import json
+import logging
 import os
 import re
 from time import monotonic
@@ -11,6 +12,8 @@ from app.commerce_schemas import CartConstraints
 from app.services.errors import CommerceError
 from app.tool_dispatch import execute_tool
 from app.agent import llm, policy, storage
+
+log = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS=20
 MAX_MODEL_ROUNDS=4
@@ -285,7 +288,12 @@ def _model(ctx):
     for _ in range(MAX_MODEL_ROUNDS):
         ctx.model_calls+=1
         try: reply=llm.complete(messages,tools)
-        except Exception:
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            if not isinstance(status, int) or not 100 <= status <= 599:
+                status = None
+            log.warning("Genie provider failure: type=%s status=%s",
+                        type(exc).__name__, status)
             ctx.provider_failed=True
             ctx.mode="groq_fallback"
             yield event("notice",message="AI provider unavailable; using local catalogue ordering.")

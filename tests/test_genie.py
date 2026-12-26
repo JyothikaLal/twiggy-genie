@@ -197,15 +197,20 @@ def test_model_tool_calls_and_forged_place_are_blocked(chat_accounts,monkeypatch
     assert not orders(c,t)
     assert message(c,t,sid,"yes")["status"]=="ORDER_PLACED"
 
-def test_provider_failure_falls_back(chat_accounts,monkeypatch):
+def test_provider_failure_falls_back(chat_accounts,monkeypatch,caplog):
     c,account=chat_accounts; t,_,sid=account()
     monkeypatch.setattr(llm,"model_configured",lambda:True)
-    def unavailable(*args): raise RuntimeError("private provider details")
+    def unavailable(*args):
+        exc = RuntimeError("private provider details")
+        exc.status_code = 429
+        raise exc
     monkeypatch.setattr(llm,"complete",unavailable)
     p=message(c,t,sid,"order something spicy under 300")
     assert_preview(p)
     assert p["metrics"]["mode"]=="groq_fallback" and p["metrics"]["provider_failed"]
     assert "private provider details" not in json.dumps(p)
+    assert "Genie provider failure: type=RuntimeError status=429" in caplog.text
+    assert "private provider details" not in caplog.text
 
 def test_chat_allergy_survives_clear_new_draft(chat_accounts):
     c,account=chat_accounts; t,uid,sid=account(allergens=[])

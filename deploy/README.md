@@ -20,3 +20,22 @@ Browser smoke requires playwright and Chromium. All smoke orders are simulated. 
 For external MCP clients, obtain a fresh token using POST /api/eval/token with JSON {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":300}. Configure Streamable HTTP URL BASE/mcp and Authorization: Bearer TOKEN. Never commit the token. Use MCP Inspector with custom headers or another compatible fixed-bearer client; OAuth-only clients are not supported. Verify tools/list, search, preview and invalid confirmation rejection. Never call place_order without explicit human confirmation.
 
 Record actual public URL, deployment date, remote smoke outcomes and remaining limitations in README after verification. Do not claim deployment before it succeeds.
+
+## Production-style local Docker verification
+
+Use a configured local .env from the project root:
+
+```sh
+docker compose -p twiggy-phase9 -f compose.phase9.yaml build web
+docker compose -p twiggy-phase9 -f compose.phase9.yaml up -d --no-build --wait
+```
+
+Open http://127.0.0.1:8001. The separate Compose database and named volume
+preserve the original development database. Run MCP, Genie and browser
+smokes against port 8001. Recreate containers without -v to verify persistence.
+The Docker build verifies esbuild explicitly and makes packaged runtime files
+readable to the non-root twiggy user.
+
+The planned cloud region is Singapore for Render and Neon. Use dedicated
+cloud database credentials and a stable, distinct cloud Fernet key.
+See deploy/phase9_remaining_README.md for the automated verification runbook.

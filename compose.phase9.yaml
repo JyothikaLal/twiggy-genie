@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: twiggy_phase9
+      POSTGRES_PASSWORD: twiggy_phase9_local
+      POSTGRES_DB: twiggy_phase9
+    volumes:
+      - phase9_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twiggy_phase9 -d twiggy_phase9"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    image: twiggy-genie:phase9
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://twiggy_phase9:twiggy_phase9_local@db:5432/twiggy_phase9
+      GENIE_MODE: auto
+      GROQ_MODEL: openai/gpt-oss-120b
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 24
+
+volumes:
+  phase9_pg:

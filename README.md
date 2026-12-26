@@ -1,4 +1,4 @@
-# Twiggy Genie — Phases 0–8
+# Twiggy Genie — Phases 0–9 (deployment in progress)
 
 Twiggy Genie is an authenticated food-ordering application, remote MCP server and React chat workspace backed by PostgreSQL. The supplied catalogue and evaluation intents are preserved. Phase 8 evaluation is measured; Phase 9 provides a deployment configuration. Public deployment verification is pending.
 
@@ -47,7 +47,7 @@ Expect 120 restaurants, 3000 dishes, and 111 open restaurants. Vite is normally 
 
 ## Next phases
 
-Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP, Genie agent and responsive React UI are implemented through Phase 7. Formal natural-language evaluations and public deployment are upcoming phases.
+Authentication, user profiles, catalogue discovery, carts, order lifecycle, secure checkout, authenticated MCP, Genie agent and responsive React UI are implemented through Phase 7. Formal natural-language evaluations are implemented and measured. Public deployment verification remains pending.
 
 Keep .env and tokens out of Git. The database credentials in compose.yaml are for a localhost development container only. Verify competition permission to put the supplied raw dataset in a public repository before pushing.
 
@@ -364,7 +364,7 @@ Groq SDK is already listed; Phase 6 declares cryptography directly to encrypt
 private pending checkout tokens in the chat session state (the confirmation table
 continues to store only SHA-256 hashes). In .env, set GROQ_API_KEY to an actual
 Groq key and GROQ_MODEL to a tool-capable model available to your account
-(the previous default is llama-3.3-70b-versatile). GENIE_MODE=auto uses the
+(the current default is openai/gpt-oss-120b). GENIE_MODE=auto uses the
 provider when a key is configured, with a local rule-based fallback on errors
 or no candidate. GENIE_MODE=rules deliberately disables external calls.
 Do not commit .env. A missing API key does not block the engineering tests.
@@ -609,3 +609,35 @@ Failures: intent 5 requested an unavailable paneer biryani in Pune; an alternati
 ## Phase 9 — Deployment
 
 See [deployment instructions](deploy/README.md). Public URL and remote verification results are pending. All orders are simulated; use test data only. The public evaluation token endpoint is intentionally available for the challenge and must not be treated as a production-grade abuse-resistant service.
+
+### Phase 9 — Local verification
+
+Local user-reported regression: 115 backend tests and 68 subtests passed,
+6 frontend tests passed, seven browser scenarios passed. The isolated Docker
+deployment verifies non-root execution, Alembic head, health (120 restaurants,
+3,000 dishes, 111 open), MCP/Genie/browser smokes, and database persistence.
+Persistence: 3 simulated orders before and 3 after
+container recreation; exact order IDs matched. Smoke evidence: passed in supplied terminal output; image ID prefix/source matched.
+Image: `sha256:938404217cdc60553da10418f625c1e20c76be1b1eee9d2394db8e7ac8cbb3dd`.
+
+Docker fixes retain optional native esbuild dependencies, explicitly verify
+esbuild execution, and normalize read/traverse permissions for the non-root
+runtime. Sanitized provider exception class/status logging aids diagnosis.
+
+| Metric (full hybrid) | Phase 8 | Phase 9 |
+|---|---:|---:|
+| Cases | 40 | 40 |
+| Successes | 35 | 35 |
+| Task success | 87.5% | 87.5% |
+| Detected constraint violations | 0 | 0 |
+| Execution errors | 0 | 0 |
+| Average tool calls | 4.08 | 4.05 |
+| Average latency (ms) | 460.80 | 456.15 |
+| Prompt tokens | 9174 | 5553 |
+| Completion tokens | 903 | 527 |
+| Provider-failed turns | 27 | 28 |
+| Total estimated cost | Unknown | Unknown |
+
+The hybrid result is not a pure LLM benchmark. The same five intents failed.
+Provider reliability and public HTTPS deployment verification remain pending.
+Use test profiles only; public demo abuse prevention is not production-grade.
