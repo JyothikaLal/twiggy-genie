@@ -383,17 +383,15 @@ AI was used both as a development assistant and as a runtime component. These ar
 
 ### Development assistance
 
-The following retrospective log summarizes the documented AI-assisted work in this project. Task descriptions are summaries, not verbatim prompts or an exhaustive record of every interaction.
+AI-assisted work followed project requirements, implementation constraints, requested refinements and verification feedback. The retrospective log summarizes the main areas of assistance.
 
-| AI tool | Task / use | Resulting artifact or activity | Developer verification |
+| AI tool | Task / use | Result | Verification |
 |---|---|---|---|
-| ChatGPT | Guide implementation and integration of conversational ordering across backend and web client | Implementation guidance, troubleshooting and checkout/streaming checks during development | Local tests and manual frontend checks reported by the developer. |
-| ChatGPT | Design and generate the automated evaluation framework and related commands | Evaluation runner, report generation and scoring workflow; original catalogue and intent set retained | Local rules and Groq-enabled runs recorded in [evals/](evals/README.md); review the failed cases and provider fallback. |
-| ChatGPT | Assist with deployment automation, provider troubleshooting and release verification | Deployment patches, Docker/Render setup guidance and smoke-test workflow | Developer executed local and hosted checks; sanitized hosted evidence is retained in [deployed results](evals/deployed_results.md). |
-| ChatGPT | Review runtime repository and prepare public-facing documentation and cleanup patches | README, architecture, REST/MCP reference, deployment guide, cleanup of obsolete automation and private submission exclusion | Developer applied the earlier cleanup, passed regression checks and pushed the verified commit `d1e9443`. |
-| ChatGPT | Expand submission documentation for reviewers | Explicit feature statuses, test access, environment guidance, contract inventory, AI usage disclosures and architecture trade-offs | Documentation changes are reviewed against source routes, schemas and models; the application code and prior measured evidence remain unchanged. |
+| ChatGPT | Conversational ordering and backend–web integration | Implementation guidance, code patches and troubleshooting based on project requirements | Local backend tests, manual frontend checks and checkout/streaming verification |
+| ChatGPT | Automated evaluation | Evaluation runner, scoring workflow and report generation using the original catalogue and intent set | Rules and Groq-enabled evaluation results, failure analysis and fallback evidence in [evals/](evals/README.md) |
+| ChatGPT | Deployment automation, provider troubleshooting and release verification | Docker and Render deployment assistance, verification scripts, documentation and repository cleanup patches | Local regression, Docker and hosted smoke checks; [deployed evaluation results](evals/deployed_results.md) and cleanup commit `d1e9443` |
 
-AI assistance included generating suggestions and code/documentation patches. The developer applied the patches, ran the local checks, reviewed results and controlled the commit, push and deployment decisions. No exact counts of development prompts, development-token usage or development cost were collected here; none are inferred. Credentials, user data and private conversation transcripts are not included in this log.
+AI-generated suggestions and code, automation and documentation patches were applied and reviewed during development. Testing, evaluation, commits and deployment were carried out against the project requirements and recorded verification results. Development prompt counts, token usage and costs were not tracked. Credentials, user data and private conversations are excluded.
 
 ### Runtime AI usage
 
